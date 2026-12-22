@@ -1,14 +1,22 @@
 {
-  "models": { "old": "claude-opus-5-5", "new": "claude-opus-5-6" },
+  "models": {"old": "claude-opus-5-5", "new": "claude-opus-5-6"},
   "rules": {
-    "karpathy": { "repo": "multica-ai/andrej-karpathy-skills", "path": "CLAUDE.md", "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2", "sha256": "694a2d721e41c385f3db492838c23299826df5ba9809e3b0721aac70021e196a" },
-    "ponytail": { "repo": "DietrichGebert/ponytail", "path": "AGENTS.md", "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67", "sha256": "b98b15e1d683ee205e124b52b8d330128593f4a87b545cf8185e2712cd1bb25f" }
+    "karpathy": {"repo": "multica-ai/andrej-karpathy-skills", "path": "CLAUDE.md", "commit": "2c606141936f1eeef17fa3043a72095b4765b9c2", "sha256": "694a2d721e41c385f3db492838c23299826df5ba9809e3b0721aac70021e196a"},
+    "ponytail": {"repo": "DietrichGebert/ponytail", "path": "AGENTS.md", "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67", "sha256": "b98b15e1d683ee205e124b52b8d330128593f4a87b545cf8185e2712cd1bb25f"}
   },
+  "claudeCode": "2.1.355",
   "effort": "high",
-  "repeats": 3,
+  "level": 0.975,
   "margin": 0.1,
-  "maxTurns": 30,
-  "maxUsdPerRun": 0.5,
-  "timeoutMs": 420000,
-  "seed": 20261221
+  "maxTurns": 40,
+  "maxUsdPerRun": 2.5,
+  "timeoutMs": 1200000,
+  "seed": 20261221,
+  "pilot": ["nuxt/content#3975", "graphql/graphql-http#173", "bytebase/dbhub#596"],
+  "designs": [
+    {"name": "two rule files, 3 repeats", "rules": ["karpathy", "ponytail"], "repeats": 3},
+    {"name": "one rule file, 3 repeats", "rules": ["karpathy"], "repeats": 3},
+    {"name": "one rule file, 2 repeats", "rules": ["karpathy"], "repeats": 2}
+  ],
+  "design": 0
 }

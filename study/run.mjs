@@ -1,43 +1,41 @@
-// node study/run.mjs plan | pilot | screen | full | report   (pilot, screen and full spend money and need --paid --max-budget <usd>)
-import { appendFile, mkdir, readFile, rm, writeFile } from "node:fs/promises";
-import { createHash } from "node:crypto";
+// node study/run.mjs plan | pilot | full | report   (pilot and full spend money and need --paid --max-budget <usd>)
+import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
-import { loadTasks, createWorkspace, grade, exec } from "./lib.mjs";
-import { analyze } from "./stats.mjs";
+import { CLAUDE, cacheOf, createWorkspace, dropWorkspace, exec, exists, grade, loadTasks, promptFor, sha } from "./lib.mjs";
+import { affordable, analyze, cell } from "./stats.mjs";
 import { runAgent } from "./agent.mjs";
+import { CAPS, statusOf } from "./status.mjs";
 
 const HERE = import.meta.dirname;
 const { values: opt, positionals: [mode = "plan"] } = parseArgs({ allowPositionals: true, options: {
-  paid: { type: "boolean" }, "max-budget": { type: "string" }, concurrency: { type: "string", default: "4" }, out: { type: "string" },
+  paid: { type: "boolean" }, "max-budget": { type: "string" }, concurrency: { type: "string", default: "4" }, out: { type: "string" }, balance: { type: "string" },
 } });
-if (!["plan", "pilot", "screen", "full", "report"].includes(mode)) fail("unknown mode: " + mode);
+if (!["plan", "pilot", "full", "report"].includes(mode)) fail("unknown mode: " + mode);
 const config = JSON.parse(await readFile(path.join(HERE, "config.json"), "utf8"));
 const tasks = await loadTasks();
-const sha = (s) => createHash("sha256").update(s).digest("hex");
-const ARMS = ["naked", ...Object.keys(config.rules)];
-const PILOT = ["02-rename-field", "13-build-order", "14-auditor-role"];
-const outDir = path.resolve(opt.out ?? path.join(HERE, "results", mode === "report" ? "full" : mode));
+const design = config.designs[config.design];
+const outDir = path.resolve(opt.out ?? path.join(HERE, "results", mode === "pilot" ? "pilot-prs" : "full-prs"));
+const isPilot = path.basename(outDir).startsWith("pilot");
 const rawFile = path.join(outDir, "runs.jsonl");
 const money = (n) => "$" + n.toFixed(2);
 function fail(msg) { console.error(msg); process.exit(1); }
 
 /** Same config, tasks, tools and CLI version, or the results cannot be mixed. */
 async function fingerprint() {
-  const files = ["config.json", "agent.mjs", "lib.mjs"];
+  const files = ["config.json", "agent.mjs", "lib.mjs", "status.mjs"];
   const code = await Promise.all(files.map((f) => readFile(path.join(HERE, f), "utf8")));
-  const cli = (await exec("claude", ["--version"])).stdout.trim();
+  const cli = (await exec(CLAUDE, ["--version"])).stdout.trim();
+  if (!cli.startsWith(config.claudeCode + " ")) fail(`needs Claude Code ${config.claudeCode}, found "${cli}". Run node study/prepare.mjs.`);
   return { cli, node: process.version, hash: sha(JSON.stringify([code, tasks, cli])) };
 }
 
-function plan() {
-  // Screening asks one thing: is the task hard enough without any rules? Its runs never enter the results.
-  const chosen = mode === "pilot" ? tasks.filter((t) => PILOT.includes(t.id))
-    : mode === "screen" ? tasks.filter((t) => !PILOT.includes(t.id)) : tasks;
-  const arms = mode === "screen" ? ["naked"] : ARMS;
-  const repeats = mode === "pilot" || mode === "screen" ? 1 : config.repeats;
+function plan(which = mode) {
+  const pilot = which === "pilot";
+  const chosen = pilot ? config.pilot.map((id) => tasks.find((t) => t.id === id) ?? fail("unknown pilot task: " + id)) : tasks;
+  const arms = ["naked", ...(pilot ? Object.keys(config.rules) : design.rules)];
   const runs = [];
-  for (const task of chosen) for (const [era, model] of Object.entries(config.models)) for (const arm of arms) for (let r = 0; r < repeats; r++)
+  for (const task of chosen) for (const [era, model] of Object.entries(config.models)) for (const arm of arms) for (let r = 0; r < (pilot ? 1 : design.repeats); r++)
     runs.push({ key: [task.id, era, arm, r].join("|"), task: task.id, era, model, arm, repeat: r });
   // Shuffled so that time of day or a slow API does not favor one cell; stable across resumes.
   return runs.sort((a, b) => (sha(config.seed + a.key) < sha(config.seed + b.key) ? -1 : 1));
@@ -66,6 +64,9 @@ async function execute() {
   if (!process.env.ANTHROPIC_API_KEY) fail("Set ANTHROPIC_API_KEY. A subscription login is never used.");
   const concurrency = Number(opt.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1) fail("--concurrency must be a positive integer");
+  for (const id of new Set(plan().map((r) => r.task))) {
+    if (!(await exists(path.join(cacheOf({ id }), "ready.json")))) fail(`${id} is not prepared. Run node study/prepare.mjs first.`);
+  }
   const print = await fingerprint();
   const rules = await loadRules();
   await mkdir(outDir, { recursive: true });
@@ -80,19 +81,19 @@ async function execute() {
     const task = tasks.find((t) => t.id === run.task);
     const workspace = await createWorkspace(task, rules[run.arm]);
     try {
-      const a = await runAgent({ workspace, prompt: task.prompt, model: run.model, config, apiKey: process.env.ANTHROPIC_API_KEY });
+      const a = await runAgent({ workspace, prompt: await promptFor(task), model: run.model, config, apiKey: process.env.ANTHROPIC_API_KEY });
       const g = await grade(task, workspace);
       const res = a.result;
-      const limited = a.timedOut || /^error_max_/.test(res?.subtype ?? "");
-      const infraError = !limited && (!res || res.is_error || res.subtype !== "success");
-      return { ...run, hash: print.hash, cli: print.cli, at: new Date().toISOString(), infraError, limited,
-        passed: g.passed && !limited, hiddenPass: g.hiddenPass, hiddenFail: g.hiddenFail, changed: g.changed, outOfScope: g.outOfScope, lines: g.lines,
+      // The tests can pass even when a limit cut the run, so both facts are kept.
+      const status = statusOf(a, g.testsPass), infraError = status === "infra_error";
+      return { ...run, hash: print.hash, cli: print.cli, at: new Date().toISOString(), status, passed: status === "pass", testsPass: g.testsPass, infraError,
+        lines: g.lines, changed: g.changed, outOfScope: g.outOfScope,
         // No cost reported (killed or crashed): assume the whole per-run cap, so the budget is never understated.
         usd: res?.total_cost_usd ?? config.maxUsdPerRun, usdKnown: res?.total_cost_usd !== undefined,
         turns: res?.num_turns ?? null, durationMs: a.durationMs, modelUsage: res?.modelUsage ?? null,
-        subtype: a.timedOut ? "timeout" : res?.subtype ?? "no_result",
+        testOutput: status === "test_fail" ? g.output.slice(-1500) : undefined,
         error: infraError ? String(res?.result ?? a.stderr).slice(0, 300) : undefined };
-    } finally { await rm(workspace, { recursive: true, force: true }); }
+    } finally { await dropWorkspace(workspace); }
   }
   async function worker() {
     while (!stop && queue.length) {
@@ -105,7 +106,7 @@ async function execute() {
         spent += r.usd;
         errorsInRow = r.infraError ? errorsInRow + 1 : 0;
         if (errorsInRow >= 3) stop = "three errors in a row: " + r.error;
-        console.log(`${r.infraError ? "ERR " : r.passed ? "pass" : "fail"} ${run.key}  ${money(r.usd)}  total ${money(spent)}`);
+        console.log(`${r.status.padEnd(11)} ${run.key}  ${money(r.usd)}  ${r.turns ?? "?"} turns  +${r.lines.source.added} lines  total ${money(spent)}`);
       } catch (e) { stop = "runner error: " + e.message; } finally { inFlight--; }
     }
   }
@@ -113,56 +114,53 @@ async function execute() {
   if (stop) { console.log("Stopped: " + stop); process.exitCode = 2; }
 }
 
-async function screenReport() {
-  const runs = (await loadRuns()).filter((r) => !r.infraError);
-  if (!runs.length) fail("no runs in " + rawFile);
-  const rows = tasks.map((t) => {
-    const get = (era) => runs.find((r) => r.task === t.id && r.era === era);
-    const [o, n] = [get("old"), get("new")];
-    if (!o && !n) return null;
-    const show = (r) => (!r ? "missing" : r.passed ? "pass" : r.limited ? "limit" : `fail ${r.hiddenPass}/${r.hiddenPass + r.hiddenFail}`);
-    return { task: t.id, old: show(o), new: show(n), oldLines: o?.lines?.added, newLines: n?.lines?.added,
-      decision: !o || !n ? "incomplete" : o.passed && n.passed ? "replace" : "keep" };
-  }).filter(Boolean);
-  console.table(rows);
-  const count = (d) => rows.filter((r) => r.decision === d).length;
-  console.log(`${runs.length} runs, ${money(runs.reduce((s, r) => s + r.usd, 0))}. Keep ${count("keep")}, replace ${count("replace")}, incomplete ${count("incomplete")}`);
-  await writeFile(path.join(outDir, "report.json"), JSON.stringify({ config, hash: runs[0].hash, cli: runs[0].cli, tasks: rows }, null, 2) + "\n");
-}
-
 async function report() {
   const runs = (await loadRuns()).filter((r) => !r.infraError);
   if (!runs.length) fail("no runs in " + rawFile);
-  const avg = (l, f) => l.reduce((s, r) => s + f(r), 0) / l.length;
-  const cells = [...new Set(runs.map((r) => r.era + "|" + r.arm))].sort().map((k) => {
-    const l = runs.filter((r) => r.era + "|" + r.arm === k);
-    return { cell: k, runs: l.length, pass: avg(l, (r) => +r.passed), usd: avg(l, (r) => r.usd), turns: avg(l, (r) => r.turns ?? 0), outOfScope: avg(l, (r) => +(r.outOfScope.length > 0)),
-      ...(l.every((r) => r.lines) ? { linesAdded: avg(l, (r) => r.lines.added) } : {}) };
-  });
-  console.table(cells);
-  const total = runs.reduce((s, r) => s + r.usd, 0), fullRuns = tasks.length * 2 * ARMS.length * config.repeats;
-  console.log(`${runs.length} runs, ${money(total)}. Projected full study: ${fullRuns} runs, about ${money((total / runs.length) * fullRuns)}`);
-  const perRun = runs.map((r) => ({ key: r.key, passed: r.passed, usd: r.usd, turns: r.turns, subtype: r.subtype, lines: r.lines, changed: r.changed, outOfScope: r.outOfScope, modelUsage: r.modelUsage }));
-  const results = {};
-  for (const arm of ARMS.slice(1)) {
-    const complete = [];
+  const avg = (l, f) => l.reduce((s, r) => s + f(r), 0) / l.length, sum = (l, f) => l.reduce((s, r) => s + f(r), 0);
+  const count = (l) => Object.fromEntries(["pass", "test_fail", ...CAPS].map((k) => [k, l.filter((r) => r.status === k).length]));
+  const arms = [...new Set(runs.map((r) => r.arm))];
+  const describe = (l) => ({ runs: l.length, ...count(l), usd: +avg(l, (r) => r.usd).toFixed(2), turns: +avg(l, (r) => r.turns ?? 0).toFixed(1),
+    added: +avg(l, (r) => r.lines.source.added).toFixed(1), removed: +avg(l, (r) => r.lines.source.removed).toFixed(1), testLines: +avg(l, (r) => r.lines.test.added).toFixed(1), outOfScope: l.filter((r) => r.outOfScope.length).length });
+  const group = (f) => Object.fromEntries([...new Set(runs.map(f))].sort().map((k) => [k, describe(runs.filter((r) => f(r) === k))]));
+  const cells = group((r) => r.era + "|" + r.arm), byTask = group((r) => r.task);
+  console.table(cells); console.table(byTask);
+
+  const total = sum(runs, (r) => r.usd), capped = runs.filter((r) => CAPS.includes(r.status)).length;
+  console.log(`${runs.length} runs, ${money(total)}, ${money(total / runs.length)} each. ${capped} cut by a limit.`);
+  if (capped && isPilot) console.log("Rule: a limit that cut a pilot run is raised before the full study.");
+  const designs = config.designs.map((d) => ({ ...d, runs: tasks.length * 2 * (1 + d.rules.length) * d.repeats }));
+  for (const d of designs) console.log(`  ${d.name}: ${d.runs} runs, about ${money((d.runs * total) / runs.length)}`);
+  if (opt.balance) {
+    const pick = affordable(total / runs.length, Number(opt.balance), designs);
+    console.log(pick ? `With ${money(Number(opt.balance))} left, the protocol picks: ${pick.name}` : `No design fits ${money(Number(opt.balance))}`);
+  }
+
+  const results = {}, repeats = isPilot ? 1 : design.repeats;
+  for (const arm of arms.filter((a) => a !== "naked")) {
+    const rows = [];
     for (const t of tasks) {
       const get = (era, a) => runs.filter((r) => r.task === t.id && r.era === era && r.arm === a);
       const four = ["old", "new"].map((e) => [get(e, "naked"), get(e, arm)]);
-      if (four.flat().some((l) => l.length < config.repeats)) continue;
-      const c = (l) => ({ pass: avg(l, (r) => +r.passed), usd: avg(l, (r) => r.usd) });
-      complete.push({ old: { naked: c(four[0][0]), rules: c(four[0][1]) }, new: { naked: c(four[1][0]), rules: c(four[1][1]) } });
+      if (four.flat().some((l) => l.length < repeats)) continue;
+      rows.push({ old: { naked: cell(four[0][0]), rules: cell(four[0][1]) }, new: { naked: cell(four[1][0]), rules: cell(four[1][1]) } });
     }
-    if (complete.length) results[arm] = analyze(complete, config.margin, config.seed);
-    else console.log(`${arm}: no task has all four cells complete yet, so no verdict`);
+    if (rows.length) results[arm] = analyze(rows, config);
+    else console.log(`${arm}: no task has all four cells complete yet`);
   }
-  console.log(JSON.stringify(results, null, 2));
-  await writeFile(path.join(outDir, "report.json"), JSON.stringify({ config, hash: runs[0].hash, cli: runs[0].cli, cells, results, runs: perRun }, null, 2) + "\n");
+  if (isPilot) console.log("This pilot measures cost and limits. It says nothing about the rules, and its runs never count.");
+  else for (const [arm, r] of Object.entries(results)) {
+    const pct = (b) => `${((Math.exp(b.estimate) - 1) * 100).toFixed(0)}% [${((Math.exp(b.low) - 1) * 100).toFixed(0)}, ${((Math.exp(b.high) - 1) * 100).toFixed(0)}]`;
+    console.log(`\n${arm}: ${r.reading}${r.passWarning ? " (warning: the pass rate dropped more than the margin)" : ""}`);
+    for (const m of ["old", "new"]) console.log(`  ${config.models[m]}: pass rate ${(r.pass[m].naked * 100).toFixed(0)}% without, ${(r.pass[m].rules * 100).toFixed(0)}% with, N=${r.pass.tasks}`
+      + (r.lines.matched ? `; lines added with the rules ${pct(r.lines[m])}, N=${r.lines.matched}` : ""));
+  }
+  await writeFile(path.join(outDir, "report.json"), JSON.stringify({ config, hash: runs[0].hash, cli: runs[0].cli, cells, byTask, results, runs }, null, 2) + "\n");
 }
 
 if (mode === "plan") {
-  const n = plan().length;
-  console.log(`${tasks.length} tasks x 2 models x ${ARMS.length} arms (${ARMS.join(", ")}) x ${config.repeats} repeats = ${n} runs`);
-  console.log(`Per-run cap ${money(config.maxUsdPerRun)}. Pilot: ${PILOT.length * 2 * ARMS.length} runs. Screen: ${(tasks.length - PILOT.length) * 2} runs.`);
+  for (const d of config.designs) console.log(`${d === design ? "->" : "  "} ${d.name}: ${tasks.length * 2 * (1 + d.rules.length) * d.repeats} runs`);
+  console.log(`Pilot: ${plan("pilot").length} runs on ${config.pilot.join(", ")}`);
+  console.log(`Limits per run: ${money(config.maxUsdPerRun)}, ${config.maxTurns} turns, ${config.timeoutMs / 60000} minutes`);
 } else if (mode === "report") await report();
-else { await execute(); await (mode === "screen" ? screenReport() : report()); }
+else { await execute(); await report(); }

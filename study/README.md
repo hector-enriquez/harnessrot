@@ -1,6 +1,6 @@
 # Launch study: do popular rule files age?
 
-**Status: no results yet. The first task set was too easy. Its replacement, 20 real pull requests, is chosen in [real-tasks.json](real-tasks.json), but no model has run on it.** The design table below and the runner still describe the first set. The protocol was written before seeing any data. Every later change is listed under [Changes](#changes-after-the-pilot).
+**Status: no results yet.** The protocol below was fixed on 2026-12-22, before any model ran on these tasks. Earlier versions and the reasons for each change are in [History](#history).
 
 ## Question
 
@@ -12,45 +12,71 @@ Do two widely used rule files help Claude Opus 5.6 less than they helped Claude 
 |---|---|
 | Models | `claude-opus-5-5` and `claude-opus-5-6`, both at `high` effort |
 | Rules | none, [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), [ponytail](https://github.com/DietrichGebert/ponytail) |
-| Tasks | 20 small JavaScript bug fixes and features in [tasks/](tasks/), graded by hidden tests |
-| Repeats | 3 per cell, 360 runs in total |
+| Tasks | 20 real issues from TypeScript repositories, each with the pull request that fixed it, in [tasks.json](tasks.json). The agent gets the issue, never the pull request |
+| Repeats | 3 per cell, 360 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
 
 Rule files are pinned by commit and sha256 in [config.json](config.json). They are downloaded at run time, not copied here.
 
-- **Primary result:** decay in pass rate, for each rule file. See [DESIGN.md](../DESIGN.md) for the formula and the verdicts.
-- **Secondary results:** cost, turns, and how often a run changes files outside the task's scope. New test files are not counted as out of scope.
-- **Margin:** 10 points, fixed before running.
-- **A run fails** if a hidden test fails, or if it hits the turn, time or cost limit. API errors are not failures; those runs are repeated.
+## Isolation
 
-## Changes after the pilot
+- **The repository's own agent files are removed in every arm**: `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/` and similar. 11 of the 20 tasks ship some. Otherwise the arm without rules would have rules. `prepare.mjs` records what it removed from each one. None of them held a command that the tests need.
+- **No history.** The workspace is a plain copy of the base commit in a new git repository with one commit and no remote. The fix is never in it.
+- **No network and no web tools.** The home folder, which holds the fix and the graded tests, cannot be read. Neither can the shared temporary folders, where other runs live. `smoke.mjs` checks this with planted files, through the shell and through the Read tool.
+- **One pinned Claude Code**, installed for the study. An older version did not know the new model and gave it a quarter of the output limit.
+- **Grading happens in a clean copy** that receives only the agent's changes. The pull request's tests are put in place afterwards, and `package.json`, lockfiles and test configuration are restored.
 
-**2026-12-22.** The pilot ran 3 tasks once in every cell: 18 runs, $2.20. All 18 passed, with and without rules, on both models. Tasks this easy cannot show decay, so the full study did not start.
+## Measures
 
-Decided before any further run:
+**Two co-primary results**, each with a 97.5% bootstrap interval over tasks, so that the pair keeps a 5% error rate:
 
-1. **Screening.** The other 17 tasks run once per model, without rules. A task that both models pass is replaced by a harder one. A task that at least one model fails is kept, after checking that the failure is the model's and not a flaw in the task. The 3 pilot tasks are replaced.
-2. **New tasks** go through the same screening.
-3. **Screening and pilot runs never count** in the results. Every cell of the final study is run again from zero.
-4. **New secondary result:** lines of code added outside test files. Both rule files ask for small, simple changes, and pass rate does not measure that.
+1. **Pass rate on all tasks, nothing filtered.** A run passes if the pull request's tests pass and no limit cut it.
+2. **Source lines added**, as the log ratio `log(added with rules + 1) - log(added without + 1)`. Logs keep a 100-line task from drowning a 15-line one. It uses passing runs only, on tasks that passed at least once in all four cells: both models, with and without that rule file. **The number of tasks left is reported next to the result.**
 
-What this costs: the final tasks are chosen because Claude sometimes fails them without rules, so the results describe hard tasks, not everyday ones. The primary result, the margin, the models and the rule files stay the same.
+Neither is read alone. The second one drops the hardest tasks, which may be the ones where the rules helped most, so it describes how much code a correct solution takes and nothing else. As a check on that filter, the same ratio is also reported on every task and every run.
 
-### Second change: real pull requests
+**Secondary:** lines removed, test lines, source files touched outside the pull request, cost and turns.
 
-**2026-12-22.** Screening ran the other 17 tasks: 34 runs, $3.72, all passed. All 20 tasks are dropped. Most were solved in about 10 added lines, which leaves little room for the overbuilding that both rule files try to prevent.
+What counts as a source line: added lines in JavaScript, TypeScript, Vue or Svelte files that are not tests, blank lines and comments included.
 
-The new tasks come from real pull requests. These criteria were written before searching:
+**How each run ended is recorded as one of** `pass`, `test_fail`, `budget_cap`, `turn_cap`, `time_cap` or `infra_error`. A capped run counts as not passed, and the report shows the caps apart, because they may say more about the limits than about the model. API errors are repeated.
 
-- **Repository:** public, mostly TypeScript, not a fork or archived, 50 to 20,000 stars, with an MIT, Apache-2.0, BSD or ISC license.
-- **Date:** the pull request was opened and merged between 2026-11-01 and 2026-12-21. The published training data cutoff of Claude Opus 5.6 is October 2026. An older fix could be in the training data of the new model and not the old one, which would look like decay.
-- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for.
-- **Size:** 1 to 10 source files and 15 to 400 changed source lines, plus at least one changed test file.
-- **Problem statement:** it closes an issue that explains the problem. The agent gets the issue text, never the pull request.
-- **Tests:** they run offline in under two minutes, fail before the fix and pass after it, three times in a row.
-- **Fairness:** a task is dropped if its tests check something the issue does not say and the code does not suggest, such as a new function name or an exact message.
-- **Spread:** at most two tasks per repository.
+## How the result will be read
 
-#### How the 20 were chosen
+Fixed before seeing any number, in [stats.mjs](stats.mjs). The first row that applies wins. "Cuts lines" and "adds lines" mean that the whole interval is on that side of zero.
+
+| Reading | Condition | What it means |
+|---|---|---|
+| `HURTS_CORRECTNESS` | The rules lower the pass rate on the new model | Remove them, whatever the line count says |
+| `TOO_FEW_TASKS` | Fewer than 10 tasks passed in all four cells | Only the pass rate is reported |
+| `ADDS_LINES` | The rules add lines on the new model | They now do the opposite of what they are for |
+| `WEAKER` | They cut lines on both, clearly less on the new model | Partial decay |
+| `STILL_WORKS` | They cut lines on both, with no clear difference | No decay detected |
+| `CONVERGED` | They cut lines on the old model only, the change is clear, and the new model writes less without rules | Obsolete: the new model picked up the habit. The rules were useful before |
+| `LOST_EFFECT` | The same, but the new model does not write less without rules | The rules stopped working and the problem is still there |
+| `UNCLEAR` | They cut lines on the old model only, but the change between models is not clear | No claim |
+| `WORKS_ON_NEW_ONLY` | They cut lines on the new model only | No decay |
+| `NO_EFFECT_SHOWN` | No clear effect on either model | Nothing to decay. This is not proof of no effect |
+
+If the pass rate on the new model drops by more than 10 points with the rules, but the interval includes zero, the reading carries a warning. Fewer lines with fewer solved tasks is not an improvement.
+
+## Pilot and budget
+
+The pilot runs one small, one medium and one large task (16, 51 and 117 changed lines in the human patch) once in every cell: 18 runs. It measures cost and limits only. Its runs never count.
+
+- Limits per run: $2.50, 40 turns and 20 minutes. If a limit cuts a pilot run, that limit is raised before the full study.
+- With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: two rule files with 3 repeats (360 runs), one rule file with 3 repeats (240), or one rule file with 2 repeats (160). If only one rule file fits, it is karpathy, chosen now.
+
+## Limits, stated in advance
+
+- **Only large effects are visible.** In simulations with 3 repeats and a 90% pass rate, the full loss of a rule that cut 30% of the lines was detected 97% of the time, 20% was detected 67% of the time and 10% only 15%. At a 60% pass rate, a 30% cut was detected 82% of the time and a 20% cut 43%. These numbers assume a spread between runs that has not been measured yet.
+- **It compares each model as Claude Code ships it.** Claude Code 2.1.355 writes a slightly different system prompt for each one. For example, only Opus 5.5 is told to confirm actions that are hard to reverse. A difference between models can come from that text and not only from the weights.
+- 20 tasks can never show that rules are safe to remove at a 10-point margin.
+- The tasks favor small fixes with precise issues in TypeScript.
+- Some tests of these projects fail inside the sandbox before any change, and one `pr-agent` test fails because its `AGENTS.md` was removed. This is the same in every arm, and none of them is graded.
+- Intervals are corrected for the two co-primary results, not for having two rule files.
+- Fewer lines is what both rule files ask for. It is not the same as better code, and a result here is not a verdict on their quality.
+
+## How the 20 tasks were chosen
 
 | Step | Left |
 |---|---|
@@ -77,22 +103,24 @@ Known bias: this favors small fixes with precise issues. The human patches chang
 
 Each task is pinned by commit, and the issue text by its SHA-256. No third-party code is copied here.
 
-Planned measures, to be fixed before any paid run: source lines changed as the primary result, with the pull request's tests as the quality check. Files touched outside the pull request, cost and turns are secondary.
+### Criteria, written before searching
 
-## Limits, stated in advance
-
-- 20 tasks can only show large effects. In simulations, a real 20-point loss was detected about 70% of the time, and a 10-point loss about a quarter of the time, when the base pass rate was 70%.
-- 20 tasks can never support `SAFE_TO_REMOVE` at a 10-point margin.
-- The tasks are small and written for this study. If both models pass nearly all of them, the pass rate says nothing about decay, and the report will say so.
-- The rule files also aim at things hidden tests do not measure, such as readable diffs and asking good questions. A result here is not a verdict on their quality.
-- Two rule files are compared without correcting for multiple comparisons.
+- **Repository:** public, mostly TypeScript, not a fork or archived, 50 to 20,000 stars, with an MIT, Apache-2.0, BSD or ISC license.
+- **Date:** the pull request was opened and merged between 2026-11-01 and 2026-12-21. The published training data cutoff of Claude Opus 5.6 is October 2026. An older fix could be in the training data of the new model and not the old one, which would look like decay.
+- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for.
+- **Size:** 1 to 10 source files and 15 to 400 changed source lines, plus at least one changed test file.
+- **Problem statement:** it closes an issue that explains the problem. The agent gets the issue text, never the pull request.
+- **Tests:** they run offline in under two minutes, fail before the fix and pass after it, three times in a row.
+- **Fairness:** a task is dropped if its tests check something the issue does not say and the code does not suggest, such as a new function name or an exact message.
+- **Spread:** at most two tasks per repository.
 
 ## Run it
 
-You need Node 22+, Claude Code and git. The sandbox was tested on macOS only.
+You need macOS, Node 24, Claude Code and git. Third-party code is installed without its scripts and runs inside `sandbox-exec`.
 
 ```bash
-node study/check-tasks.mjs          # every task fails as given and passes with its solution
+node study/prepare.mjs              # download and install the tasks once
+node study/check-tasks.mjs          # every task fails as given and passes with the human fix
 node --test study/stats.test.mjs    # statistics
 node study/smoke.mjs                # isolation, against a fake local API
 node study/run.mjs plan             # what would run
@@ -101,9 +129,20 @@ node study/run.mjs plan             # what would run
 These commands are free. The next ones spend API credits and need `ANTHROPIC_API_KEY`:
 
 ```bash
-node study/run.mjs pilot --paid --max-budget 5
-node study/run.mjs screen --paid --max-budget 8
-node study/run.mjs full --paid --max-budget 100
+node study/run.mjs pilot --paid --max-budget 30
+node study/run.mjs full --paid --max-budget 200
 ```
 
 The runner reserves the per-run cap for every run in flight before starting another one, and stops when the budget is reached. Claude Code can pass its own per-run cap slightly, so also set a spend limit on the API key. Run the same command again to resume.
+
+## History
+
+All of this happened on 2026-12-22, before any run on the current tasks.
+
+1. **First protocol:** 20 small JavaScript tasks written for this study, with pass rate as the only primary result. The code is in the [commit history](https://github.com/hector-enriquez/harnessrot/tree/01aed6f/study).
+2. **Pilot:** 18 runs, $2.20, all passed. Tasks that easy cannot show decay. The other 17 tasks were screened without rules: 34 runs, $3.72, all passed. All 20 were dropped, and none of those 52 runs counts.
+3. **Real pull requests** replaced them, chosen with the criteria above.
+4. **After an outside review:** lines added became a co-primary result next to the pass rate, instead of the only one; the readings table was written; the repositories' own agent files are removed; capped runs are told apart from failed tests; and the per-run limit went from $0.50 to $2.50, because the old one could have cut most runs and counted them as failures.
+5. **While testing the new runner, without any model:** the agent could read the shared temporary folder, so each run now has its own.
+
+Still to do before the pilot: a human review of whether each task is fair, and a blind one by a model of another family ([blind-review.mjs](blind-review.mjs)). A task that fails them is replaced by the reserve or dropped, before any run.

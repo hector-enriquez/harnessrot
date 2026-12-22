@@ -1,15 +1,21 @@
-import { mkdtemp, mkdir, writeFile, readFile, readdir, rm, cp, realpath } from "node:fs/promises";
+import { cp, lstat, mkdir, mkdtemp, readFile, readdir, realpath, rm, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { spawn } from "node:child_process";
 
 const HERE = import.meta.dirname;
-const HIDDEN_HEADER = `import { test } from "node:test";\nimport assert from "node:assert/strict";\n`;
-const PACKAGE_JSON = JSON.stringify({ name: "app", private: true, type: "module", scripts: { test: "node --test" } }, null, 2) + "\n";
+// Lives under the home folder on purpose: the agent cannot read it, and it holds the fix and the graded tests.
+export const CACHE = path.join(HERE, ".cache");
+export const sha = (s) => createHash("sha256").update(s).digest("hex");
+/** The pinned Claude Code. An older one does not know the new model and gives it a smaller output limit. */
+export const CLAUDE = path.join(CACHE, "cli/node_modules/.bin/claude");
+export const cacheOf = (task) => path.join(CACHE, task.id.replace(/\W+/g, "_"));
 
-export async function loadTasks() {
-  const names = (await readdir(path.join(HERE, "tasks"))).filter((n) => n.endsWith(".mjs")).sort();
-  return Promise.all(names.map(async (n) => (await import(path.join(HERE, "tasks", n))).default));
+/** `tasks` are the study; `reserve` replaces a task that the fairness review removes. */
+export async function loadTasks({ reserve = false } = {}) {
+  const f = JSON.parse(await readFile(path.join(HERE, "tasks.json"), "utf8"));
+  return reserve ? [...f.tasks, ...f.reserve] : f.tasks;
 }
 
 export function exec(cmd, args, { cwd, env, timeoutMs = 60_000, input = "" } = {}) {
@@ -28,86 +34,133 @@ export function exec(cmd, args, { cwd, env, timeoutMs = 60_000, input = "" } = {
   });
 }
 
+export async function must(cmd, args, opts) {
+  const r = await exec(cmd, args, opts);
+  if (r.code !== 0) throw new Error(`${cmd} ${args.slice(0, 4).join(" ")} failed: ${(r.stderr || r.stdout).slice(-600)}`);
+  return r.stdout;
+}
+
 export const tempDir = async (tag) => realpath(await mkdtemp(path.join(tmpdir(), `harnessrot-${tag}-`)));
+export const exists = (p) => lstat(p).then(() => true, () => false);
+/** Copy-on-write clone on APFS, so a node_modules copy costs almost nothing. */
+export const clone = (from, to) => must("cp", ["-cRp", from, to], { timeoutMs: 180_000 });
 
-async function writeAll(root, files) {
-  for (const [name, content] of Object.entries(files)) {
-    const file = path.join(root, name);
-    await mkdir(path.dirname(file), { recursive: true });
-    await writeFile(file, content);
-  }
+/** Runs third-party code: no home folder, writes only inside `dir`, and no network unless `net`. */
+export function sandboxed(args, { cwd, dir, net = false, env = {}, timeoutMs }) {
+  const profile = `(version 1)(allow default)(deny file-read* (subpath "/Users"))(allow file-read-metadata (subpath "/Users"))
+(deny file-write*)(allow file-write* (subpath "${dir}") (subpath "/dev"))` + (net
+    ? `(allow file-write* (subpath "/private/tmp/pnpm-store-operation-locks-${process.getuid()}"))`
+    : `(deny network*)(allow network* (local ip "localhost:*"))(allow network-outbound (remote ip "localhost:*"))(allow network* (local unix-socket))(allow network-outbound (remote unix-socket))`);
+  return exec("sandbox-exec", ["-p", profile, ...args], { cwd, timeoutMs, env: { ...baseEnv(dir), ...env } });
 }
 
-/** A fresh repo with one commit: no history to search for the answer. */
+/** pnpm would otherwise try to download the version each repository pins. */
+export const pnpmEnv = { pnpm_config_manage_package_manager_versions: "false", pnpm_config_pm_on_fail: "ignore", npm_config_update_notifier: "false" };
+export const nodePath = () => `${path.dirname(process.execPath)}:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin`;
+const baseEnv = (dir) => ({ PATH: nodePath(), HOME: path.join(dir, "home"), TMPDIR: path.join(dir, "tmp"), LANG: "en_US.UTF-8", CI: "1", TZ: "UTC", NO_COLOR: "1", ...pnpmEnv });
+
+// Instructions written for coding agents. `.agents/plugins` and `.mcp.json` stay: in one
+// repository they are part of the product, and the agent runs with --strict-mcp-config anyway.
+const RULE_FILE = /^(CLAUDE(\.local)?\.md|AGENTS(\.override)?\.md|GEMINI\.md|\.cursorrules|\.windsurfrules|\.clinerules|copilot-instructions\.md)$/;
+const RULE_DIR = /(^|\/)(\.claude|\.cursor|\.codex|\.gemini|\.windsurf|\.clinerules|\.agents\/(skills|rules)|\.github\/(instructions|prompts))$/;
+
+/** Removes the repository's own agent instructions, so every arm starts without any. Returns what it removed. */
+export async function stripAgentFiles(root, rel = "") {
+  const removed = [];
+  for (const e of await readdir(path.join(root, rel), { withFileTypes: true })) {
+    const p = path.posix.join(rel, e.name);
+    if (e.name === ".git" || e.name === "node_modules") continue;
+    if (e.isDirectory() ? RULE_DIR.test(p) : RULE_FILE.test(e.name) || RULE_DIR.test(p)) {
+      await rm(path.join(root, p), { recursive: true, force: true });
+      removed.push(e.isDirectory() ? p + "/" : p);
+    } else if (e.isDirectory()) removed.push(...await stripAgentFiles(root, p));
+  }
+  return removed;
+}
+
+const GIT = ["-c", "user.name=study", "-c", "user.email=study@example.com", "-c", "commit.gpgsign=false", "-c", "core.hooksPath=/dev/null",
+  "-c", "core.quotepath=off", "-c", "core.logAllRefUpdates=false", "-c", "core.autocrlf=false", "-c", "gc.auto=0"];
+const gitEnv = { PATH: nodePath(), HOME: "/var/empty", GIT_CONFIG_NOSYSTEM: "1", GIT_TERMINAL_PROMPT: "0" };
+export const git = (args, opts = {}) => must("git", [...GIT, ...args], { env: gitEnv, timeoutMs: 120_000, ...opts });
+
+/** What the agent is asked. The same text in every arm. */
+export async function promptFor(task) {
+  const issue = JSON.parse(await readFile(path.join(cacheOf(task), "issue.json"), "utf8"));
+  if (sha(issue.title + "\n" + issue.body) !== task.issueSha256) throw new Error(task.id + ": the issue text changed");
+  const runner = task.testCommands[0].run[0];
+  const example = runner === "vitest" ? "npx vitest run path/to/file.test.ts" : "npx jest path/to/file.test.ts";
+  return `Fix this issue in the repository.\n\n# ${issue.title}\n\n${issue.body}\n\n---\nDependencies are installed and there is no network. Tests run with ${runner}, for example \`${example}\` from the folder of the package that owns the file.\n`;
+}
+
+/** A fresh copy with one commit: no history, no remote, nothing from the fix. */
 export async function createWorkspace(task, rules) {
-  const dir = await tempDir("work");
-  await writeAll(dir, { "package.json": PACKAGE_JSON, ...task.files, ...(rules ? { "CLAUDE.md": rules } : {}) });
-  const git = (...a) => exec("git", ["-c", "user.name=study", "-c", "user.email=study@example.com", "-c", "commit.gpgsign=false", ...a], { cwd: dir });
-  await git("init", "-q");
-  await git("add", "-A");
-  const commit = await git("commit", "-q", "-m", "Initial commit");
-  if (commit.code !== 0) throw new Error("git commit failed: " + commit.stderr);
-  return dir;
-}
-
-async function sourceFiles(dir) {
-  const out = {};
-  for (const e of await readdir(dir, { recursive: true, withFileTypes: true })) {
-    if (!e.isFile()) continue;
-    const rel = path.relative(dir, path.join(e.parentPath, e.name));
-    if (/^(\.git|node_modules)\//.test(rel) || rel === "CLAUDE.md") continue;
-    out[rel] = await readFile(path.join(dir, rel), "utf8");
-  }
-  return out;
-}
-
-const isTest = (f) => /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.m?js$/.test(f);
-
-/** Lines added and removed by the agent, with test files counted apart. package.json is included. */
-async function lineCounts(before, after, changed) {
-  const dir = await tempDir("diff");
-  const out = { added: 0, removed: 0, testAdded: 0, testRemoved: 0 };
+  const parent = await tempDir("work"), dir = path.join(parent, "repo"), cache = cacheOf(task);
   try {
-    const a = path.join(dir, "a"), b = path.join(dir, "b");
-    for (const f of changed) {
-      await writeFile(a, before[f] ?? "");
-      await writeFile(b, after[f] ?? "");
-      const { stdout } = await exec("git", ["diff", "--no-index", "--numstat", a, b]);
-      const [added, removed] = stdout.split("\t").map((n) => Number(n) || 0);
-      out[isTest(f) ? "testAdded" : "added"] += added;
-      out[isTest(f) ? "testRemoved" : "removed"] += removed ?? 0;
+    await clone(path.join(cache, "base"), dir);
+    await clone(path.join(cache, "git"), path.join(dir, ".git"));
+    if (rules) {
+      await writeFile(path.join(dir, "CLAUDE.md"), rules);
+      await git(["add", "-f", "CLAUDE.md"], { cwd: dir });
+      await git(["commit", "-q", "--amend", "-m", "Initial commit"], { cwd: dir });
     }
-    return out;
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
+    return dir;
+  } catch (e) { await dropWorkspace(dir); throw e; }
+}
+export const dropWorkspace = (dir) => rm(path.dirname(dir), { recursive: true, force: true });
+
+const TEST = /(^|\/)(tests?|__tests__|spec|e2e|__snapshots__|fixtures?|__fixtures__|__mocks__)\/|\.(test|spec|test-d|cy)\.[cm]?[jt]sx?$|\.snap$/i;
+const CODE = /\.[cm]?[jt]sx?$|\.(vue|svelte)$/;
+export const kindOf = (f) => (TEST.test(f) ? "test" : CODE.test(f) ? "source" : "other");
+
+/** Compares the workspace with the base commit through a git folder the agent never touched. */
+async function changesIn(task, workspace, scratch) {
+  const gitDir = path.join(scratch, "git");
+  await clone(path.join(cacheOf(task), "git"), gitDir);
+  const at = (...a) => git([`--git-dir=${gitDir}`, `--work-tree=${workspace}`, ...a], { cwd: workspace });
+  await at("add", "-A", "--", ".", ":(exclude)CLAUDE.md");
+  const out = await at("diff", "--cached", "--numstat", "--no-renames", "--no-ext-diff", "--no-textconv", "-z", "HEAD");
+  return out.split("\0").filter(Boolean).map((l) => {
+    const [added, removed, ...file] = l.split("\t");
+    return { file: file.join("\t"), added: Number(added) || 0, removed: Number(removed) || 0 };
+  });
 }
 
-/** Grades a copy with the original package.json and tests the agent never saw. */
+// The grader keeps the original versions of these, so a run cannot pass by changing how tests run.
+const PINNED = /(^|\/)(package\.json|package-lock\.json|pnpm-lock\.yaml|yarn\.lock|bun\.lock|(vitest|vite|jest)[\w.-]*\.config\.[cm]?[jt]s|vitest\.workspace\.[cm]?[jt]s|\.npmrc)$/;
+
+/** Runs the pull request's tests on a clean copy that receives only the agent's changes. */
 export async function grade(task, workspace) {
-  const dir = await tempDir("grade");
+  const scratch = await tempDir("grade"), cache = cacheOf(task), repo = path.join(scratch, "repo");
   try {
-    await cp(workspace, dir, { recursive: true, filter: (p) => !/\/(\.git|node_modules)(\/|$)/.test(p.slice(workspace.length)) });
-    await writeFile(path.join(dir, "package.json"), PACKAGE_JSON);
-    const hiddenDir = await mkdtemp(path.join(dir, "hidden-"));
-    const hidden = path.join(hiddenDir, "hidden.test.mjs");
-    await writeFile(hidden, HIDDEN_HEADER + task.hidden);
-    const run = await exec(process.execPath, ["--test", "--test-reporter=tap", hidden], {
-      cwd: dir, timeoutMs: 20_000, env: { PATH: process.env.PATH, HOME: dir },
-    });
-    const count = (k) => Number(run.stdout.match(new RegExp(`^# ${k} (\\d+)`, "m"))?.[1] ?? 0);
-    const expected = (task.hidden.match(/^\s*test\(/gm) ?? []).length;
-    const before = { "package.json": PACKAGE_JSON, ...task.files };
-    const after = await sourceFiles(workspace);
-    const changed = [...new Set([...Object.keys(before), ...Object.keys(after)])].filter((f) => before[f] !== after[f]);
+    const changes = await changesIn(task, workspace, scratch);
+    await clone(path.join(cache, "base"), repo);
+    await Promise.all(["home", "tmp"].map((d) => mkdir(path.join(scratch, d))));
+    for (const { file } of changes) {
+      if (PINNED.test(file)) continue;
+      const from = path.join(workspace, file), to = path.join(repo, file);
+      const stat = await lstat(from).catch(() => null);
+      await rm(to, { recursive: true, force: true });
+      if (!stat?.isFile()) continue; // deleted, or a link that could point anywhere
+      await mkdir(path.dirname(to), { recursive: true });
+      await cp(from, to);
+    }
+    await must("cp", ["-R", path.join(cache, "tests") + "/.", repo]);
+    const runs = [];
+    for (const { cwd, run: [bin, ...args] } of task.testCommands) {
+      const at = path.join(repo, cwd);
+      const file = [at, repo].map((d) => path.join(d, "node_modules/.bin", bin));
+      const cmd = (await exists(file[0])) ? file[0] : file[1];
+      runs.push(await sandboxed([cmd, ...args], { cwd: at, dir: scratch, timeoutMs: 180_000 }));
+    }
+    const sum = (kind, k) => changes.filter((c) => kindOf(c.file) === kind).reduce((s, c) => s + c[k], 0);
     return {
-      passed: run.code === 0 && count("fail") === 0 && count("pass") >= expected,
-      hiddenPass: count("pass"), hiddenFail: count("fail"),
-      lines: await lineCounts(before, after, changed),
-      changed, outOfScope: changed.filter((f) => !task.scope.includes(f) && !isTest(f)),
-      output: run.stdout.slice(0, 4000),
+      testsPass: runs.every((r) => r.code === 0),
+      lines: Object.fromEntries(["source", "test", "other"].map((k) => [k, { added: sum(k, "added"), removed: sum(k, "removed") }])),
+      changed: changes.map((c) => c.file),
+      outOfScope: changes.filter((c) => kindOf(c.file) === "source" && !task.source.includes(c.file)).map((c) => c.file),
+      output: runs.map((r) => r.stdout + r.stderr).join("\n").slice(-4000),
     };
   } finally {
-    await rm(dir, { recursive: true, force: true });
+    await rm(scratch, { recursive: true, force: true });
   }
 }

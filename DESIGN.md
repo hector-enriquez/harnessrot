@@ -43,9 +43,12 @@ help(model) = pass rate with the rules - pass rate without them
 decay       = help(old model) - help(new model)
 ```
 
+The pass rate is one of two measures. The launch study also compares how many lines a correct solution adds, because both rule files it tests ask for less code. The [study protocol](study/README.md#how-the-result-will-be-read) has the table that tells apart a rule the new model made obsolete, a rule that stopped working and a rule that now hurts.
+
 A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
 
 Isolation:
+- The repository's own agent files are removed in every arm, or the arm without rules would have rules.
 - Every run gets a fresh repository with a single commit. A `git worktree` would share history, where the agent could find the fix.
 - Rules are placed where the agent really loads them (`CLAUDE.md` in the project), not injected as a system prompt.
 - The user's own configuration, memory, skills and MCP servers are not loaded.

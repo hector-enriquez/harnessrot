@@ -9,38 +9,72 @@ function rng(seed) { // mulberry32
   };
 }
 
-/** 95% percentile bootstrap over tasks. `rows` has one entry per task; `stat` turns rows into a number. */
-export function bootstrap(rows, stat, seed = 1, B = 10_000) {
-  const random = rng(seed);
+/** Percentile bootstrap over tasks. `rows` has one entry per task; `stat` turns rows into a number. */
+export function bootstrap(rows, stat, seed = 1, level = 0.95, B = 10_000) {
+  const random = rng(seed), tail = (1 - level) / 2;
   const draws = Array.from({ length: B }, () => stat(rows.map(() => rows[Math.floor(random() * rows.length)]))).sort((a, b) => a - b);
-  return { estimate: stat(rows), low: draws[Math.floor(0.025 * B)], high: draws[Math.ceil(0.975 * B) - 1] };
+  return { estimate: stat(rows), low: draws[Math.floor(tail * B)], high: draws[Math.ceil((1 - tail) * B) - 1] };
 }
 
 /** With zero losses in n tasks, losses this frequent are still compatible with the data (one-sided 97.5%). */
 export const unseenLoss = (n) => 1 - 0.025 ** (1 / n);
 
-/** effect = pass rate without the rules minus pass rate with them. */
-export function verdict(effect, n, margin, extraCost) {
-  if (n >= 10 && effect.low > 0) return "HARMFUL";
-  if (n >= 10 && effect.high < 0) return "USEFUL";
-  if (effect.low > -margin && unseenLoss(n) <= margin) return "SAFE_TO_REMOVE";
-  if (extraCost && extraCost.low > 0) return "NO_SIGNAL_WITH_COST";
-  return "INCONCLUSIVE";
+export const MIN_TASKS = 10;
+const ARMS = ["naked", "rules"], ERAS = ["old", "new"];
+
+/** One cell of one task, from its runs. Lines come from passing runs only; allLines uses every run. */
+export function cell(runs) {
+  const log = (l) => (l.length ? mean(l.map((r) => Math.log(r.lines.source.added + 1))) : null);
+  return { pass: mean(runs.map((r) => +r.passed)), usd: mean(runs.map((r) => r.usd)), lines: log(runs.filter((r) => r.passed)), allLines: log(runs) };
 }
 
-/** tasks: [{ old: { naked: {pass,usd}, rules: {pass,usd} }, new: {...} }], each value a mean over repeats. */
-export function analyze(tasks, margin, seed) {
-  const out = { tasks: tasks.length, margin, unseenLoss: unseenLoss(tasks.length), models: {} };
-  for (const m of ["old", "new"]) {
-    const removal = bootstrap(tasks, (r) => mean(r.map((t) => t[m].naked.pass - t[m].rules.pass)), seed);
-    const extraCost = bootstrap(tasks, (r) => mean(r.map((t) => t[m].rules.usd)) / mean(r.map((t) => t[m].naked.usd)) - 1, seed);
-    out.models[m] = {
-      nakedPass: mean(tasks.map((t) => t[m].naked.pass)), rulesPass: mean(tasks.map((t) => t[m].rules.pass)),
-      removal, extraCost, verdict: verdict(removal, tasks.length, margin, extraCost),
-    };
+/**
+ * How to read one rule file. Written before any run on these tasks; the order matters.
+ * `lines` are log ratios (with rules / without): below 0 means the rules cut lines.
+ */
+export function reading({ passNew, lines, matched }) {
+  if (passNew.high < 0) return "HURTS_CORRECTNESS"; // the rules lower the pass rate on the new model
+  if (matched < MIN_TASKS || !lines) return "TOO_FEW_TASKS";
+  const cutsOld = lines.old.high < 0, cutsNew = lines.new.high < 0, less = lines.decay.low > 0;
+  if (lines.new.low > 0) return "ADDS_LINES";
+  if (cutsOld && cutsNew) return less ? "WEAKER" : "STILL_WORKS";
+  if (cutsOld) return !less ? "UNCLEAR" : lines.nakedShift.high < 0 ? "CONVERGED" : "LOST_EFFECT";
+  return cutsNew ? "WORKS_ON_NEW_ONLY" : "NO_EFFECT_SHOWN";
+}
+
+/** tasks: [{ old: { naked: cell, rules: cell }, new: {...} }] */
+export function analyze(tasks, { margin, seed, level }) {
+  const boot = (rows, stat, l = level) => bootstrap(rows, stat, seed, l);
+  const help = (t, m) => t[m].rules.pass - t[m].naked.pass;
+  const out = { level, pass: { tasks: tasks.length, unseenLoss: unseenLoss(tasks.length) }, cost: {} };
+
+  // Co-primary 1: pass rate on every task, nothing filtered.
+  for (const m of ERAS) {
+    out.pass[m] = { naked: mean(tasks.map((t) => t[m].naked.pass)), rules: mean(tasks.map((t) => t[m].rules.pass)), help: boot(tasks, (r) => mean(r.map((t) => help(t, m)))) };
+    out.cost[m] = boot(tasks, (r) => mean(r.map((t) => t[m].rules.usd)) / mean(r.map((t) => t[m].naked.usd)) - 1, 0.95);
   }
-  // The headline: how much of the rules' help was lost between models. Positive means decay.
-  out.decay = bootstrap(tasks, (r) => mean(r.map((t) => (t.old.rules.pass - t.old.naked.pass) - (t.new.rules.pass - t.new.naked.pass))), seed);
-  out.decayVerdict = tasks.length < 10 ? "TOO_FEW_TASKS" : out.decay.low > 0 ? "DECAYED" : out.decay.high < 0 ? "MORE_USEFUL_NOW" : "NO_CHANGE_DETECTED";
+  out.pass.decay = boot(tasks, (r) => mean(r.map((t) => help(t, "old") - help(t, "new"))));
+
+  // Co-primary 2: lines added, on the tasks that passed at least once in all four cells.
+  const lines = (rows, key) => {
+    if (!rows.length) return null;
+    const cut = (t, m) => t[m].rules[key] - t[m].naked[key];
+    return {
+      old: boot(rows, (r) => mean(r.map((t) => cut(t, "old")))), new: boot(rows, (r) => mean(r.map((t) => cut(t, "new")))),
+      decay: boot(rows, (r) => mean(r.map((t) => cut(t, "new") - cut(t, "old")))),
+      nakedShift: boot(rows, (r) => mean(r.map((t) => t.new.naked[key] - t.old.naked[key]))),
+    };
+  };
+  const survivors = tasks.filter((t) => ERAS.every((m) => ARMS.every((a) => t[m][a].lines !== null)));
+  const matched = lines(survivors, "lines");
+  out.lines = { matched: survivors.length, dropped: tasks.length - survivors.length, ...matched };
+  out.linesAllRuns = lines(tasks, "allLines"); // sensitivity check: no filter, so no survivorship
+  out.reading = reading({ passNew: out.pass.new.help, lines: matched, matched: survivors.length });
+  out.passWarning = out.pass.new.help.estimate < -margin; // fewer lines are not a win if this is true
   return out;
+}
+
+/** Largest design that fits the money left, in a fixed order. Keeps 10% aside. */
+export function affordable(usdPerRun, balance, designs) {
+  return designs.find((d) => d.runs * usdPerRun <= balance * 0.9) ?? null;
 }
