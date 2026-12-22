@@ -1,9 +1,9 @@
 {
-  "source": "https://platform.claude.com/docs/en/models/opus-5-5/overview",
+  "sources": ["https://platform.claude.com/docs/en/models/opus-5-5/overview", "https://platform.claude.com/docs/en/models/opus-5-6/overview"],
   "retrieved": "2026-12-21",
   "unit": "USD per million tokens",
   "models": {
     "claude-opus-5-5": { "input": 4, "output": 20, "cache_write_5m": 5, "cache_write_1h": 8, "cache_read": 0.20, "batch_discount": 0.5 },
-    "claude-opus-5-6": { "input": 4, "output": 20, "cache_read": 0.20, "note": "cache write and batch values to confirm on its own model page" }
+    "claude-opus-5-6": { "input": 4, "output": 20, "cache_write_5m": 5, "cache_write_1h": 8, "cache_read": 0.20, "batch_discount": 0.5 }
   }
 }

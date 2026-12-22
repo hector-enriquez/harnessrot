@@ -26,17 +26,32 @@ It reports three things:
 2. **Dead weight**: installed skills never invoked in the last N days. Only their name and description are loaded until a skill is invoked, so their cost is the description, not the body.
 3. **Cache-adjusted cost**: estimated with the session's real cache hit and miss mix and the versioned price tables in `pricing/`. Per-rule cost is an attribution estimate and is labelled as such.
 
+Two rules for reading Claude Code traces correctly:
+- **Deduplicate by message id.** The same message is written on several lines. Summing every line more than doubles the cost.
+- **Price 5-minute and 1-hour cache writes separately**, using `cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`. They cost 1.25x and 2x the input price.
+
 It does not claim anything about attention degradation. Traces cannot measure it.
 
 ### `harnessrot decay` (API key, hard budget cap)
 
-It runs the user's tasks headless, in isolation, for example `claude -p --setting-sources "" --strict-mcp-config --disable-slash-commands --append-system-prompt-file <harness> --max-budget-usd <cap>`. Only tasks with deterministic verification count: tests, build, linter or diff assertions. Subscriptions are never used for automated runs; an API key is required.
+It runs tasks headless on two models, with and without the rules. Only tasks with deterministic verification count. Subscriptions are never used for automated runs; an API key is required.
 
-Steps:
-1. **Naked baseline**: the full harness against the naked model (minimal build and test commands only).
-2. **Optional stochastic bisection** over sections, with repeats at every step. It stops when the effect falls under the minimum detectable effect.
+**The headline number is the change between models**, not the result on one model:
 
-Every comparison is paired per task. Results come from a paired bootstrap over tasks, or McNemar when there is one run per task.
+```
+help(model) = pass rate with the rules - pass rate without them
+decay       = help(old model) - help(new model)
+```
+
+A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
+
+Isolation:
+- Every run gets a fresh repository with a single commit. A `git worktree` would share history, where the agent could find the fix.
+- Rules are placed where the agent really loads them (`CLAUDE.md` in the project), not injected as a system prompt.
+- The user's own configuration, memory, skills and MCP servers are not loaded.
+- Bash runs sandboxed: no network, no writes outside the workspace, no reads from the home folder. This limits accidents; it is not a security boundary.
+
+Grading happens in a copy, after the agent has finished, with the original `package.json` and hidden tests the agent never saw.
 
 ### `harnessrot report`
 
@@ -44,26 +59,27 @@ It writes a Markdown table plus a JSON manifest that validates against `reports/
 
 ## Verdicts
 
-The margin `delta` is set with `--margin` (default 10 points for small suites, 3 for large CI suites) and is pre-registered in the manifest.
+Intervals are 95% bootstrap intervals that resample tasks, not runs. `effect` is the pass rate without the rules minus the pass rate with them. The margin is set before running.
 
 | Verdict | Condition |
 |---|---|
-| **Harmful (remove)** | Full harness scores worse than naked, beyond the paired-bootstrap noise, or costs much more with a quality drop |
-| **Useful (keep)** | Full harness beats naked beyond the noise |
-| **No detected signal, real cost (prune candidate)** | No measurable gain and +X% tokens, turns or latency. The 95% CI is always shown, for example `[-7, +4]`, with a note that small effects are not ruled out |
-| **Verified non-inferior (safe to remove)** | The lower bound of the paired CI is above `-delta` |
+| `HARMFUL` | The whole interval is above 0: removing the rules improves the pass rate |
+| `USEFUL` | The whole interval is below 0: removing the rules hurts |
+| `SAFE_TO_REMOVE` | The interval is above `-margin`, and there are enough tasks to have seen a loss that size |
+| `NO_SIGNAL_WITH_COST` | None of the above, and the rules measurably add cost |
+| `INCONCLUSIVE` | Anything else |
 
-Sample-size note: with zero discordant failures in N tasks, the 95% upper bound is about 3/N. With 20 tasks, non-inferiority at 3 points is impossible to show. The CLI states this instead of reporting "inconclusive" without explanation.
+The first two need at least 10 tasks.
+
+**Why `SAFE_TO_REMOVE` needs a task minimum.** If every task ties, the bootstrap interval collapses to `[0, 0]`, which looks like proof with only 3 tasks. It is not: with zero losses in N tasks, a loss rate of `1 - 0.025^(1/N)` is still compatible with the data. That is 17% for 20 tasks. A 10-point margin needs at least 36 tasks.
 
 ## Repository layout
 
 ```
-adapters/   one folder per agent: read config, parse traces, run headless in isolation
-            (claude-code first; codex next; community: gemini-cli, opencode, cursor)
-pricing/    versioned price tables: input, output, cache write, cache read
+study/      the launch study: tasks, isolated runner, statistics. It will become `decay`.
+adapters/   one folder per agent (claude-code first; codex next; community: gemini-cli, opencode, cursor)
+pricing/    versioned price tables: input, output, cache write (5m and 1h), cache read
 reports/    community decay reports per model jump, validated by schema in CI
-core/       audit, decay, report
-study/      the launch study (2x2 matrix)
 ```
 
 Contribution rules: no CLA, fast review, one adapter or one report per PR.
@@ -71,7 +87,7 @@ Contribution rules: no CLA, fast review, one adapter or one report per PR.
 ## reports/ schema (strict, enforced in CI)
 
 Each report records:
-- exact `model_id` with snapshot and date, for both models;
+- exact `model_id` and run dates, for both models;
 - `harness_source` with repo and commit SHA;
 - task suite hash and the verification type of each task;
 - raw results per task and repeat;
@@ -81,17 +97,13 @@ Each report records:
 
 ## Launch study (first entry in reports/)
 
-The question: how do the best public harnesses age when the model changes?
+How do popular public rule files age when the model changes? The protocol is in [study/README.md](study/README.md).
 
-The design is a 2x2 matrix:
-- previous model vs new model;
-- full harness vs naked.
+## Not in v0.1
 
-The first pair is `claude-opus-5-5` vs `claude-opus-5-6`, which have the same list price. The study uses small tasks with 100% deterministic verification, 3 repeats per cell, a few popular public harnesses and a hard cost cap per run.
-
-If an LLM-graded eval suite is reused, only cases with deterministic assertions are used, or a hand-audited sample of the grader's verdicts is published.
-
-With 20 tasks only large effects are detectable. The report says so.
+- Bisecting rule files section by section. It multiplies the cost and can wait.
+- Checks for prose rules without a matching hook. Linters already cover this.
+- Tasks graded by a language model.
 
 ## Stack
 
