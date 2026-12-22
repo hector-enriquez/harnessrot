@@ -11,6 +11,6 @@
   "type": "module",
   "bin": { "harnessrot": "bin/harnessrot.js" },
   "files": ["bin"],
-  "scripts": { "test": "node --test study/stats.test.mjs scripts/check-repo.test.mjs" },
+  "scripts": { "test": "node --test study/network.test.mjs study/stats.test.mjs scripts/check-repo.test.mjs" },
   "engines": { "node": ">=20" }
 }

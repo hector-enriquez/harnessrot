@@ -6,6 +6,7 @@ import { CLAUDE, cacheOf, createWorkspace, dropWorkspace, exec, exists, grade, l
 import { affordable, analyze, cell } from "./stats.mjs";
 import { runAgent } from "./agent.mjs";
 import { CAPS, statusOf } from "./status.mjs";
+import { lostConnection, watchNetwork } from "./network.mjs";
 
 const HERE = import.meta.dirname;
 const { values: opt, positionals: [mode = "plan"] } = parseArgs({ allowPositionals: true, options: {
@@ -77,7 +78,9 @@ async function execute() {
   let spent = previous.reduce((s, r) => s + r.usd, 0), inFlight = 0, errorsInRow = 0, stop = "";
   console.log(`${queue.length} runs to go, ${money(spent)} already spent, cap ${money(budget)}`);
 
+  const network = watchNetwork();
   async function one(run) {
+    const startedAt = Date.now();
     const task = tasks.find((t) => t.id === run.task);
     const workspace = await createWorkspace(task, rules[run.arm]);
     try {
@@ -85,12 +88,13 @@ async function execute() {
       const g = await grade(task, workspace);
       const res = a.result;
       // The tests can pass even when a limit cut the run, so both facts are kept.
-      const status = statusOf(a, g.testsPass), infraError = status === "infra_error";
+      const ended = statusOf(a, g.testsPass), downMs = network.downBetween(startedAt, startedAt + a.durationMs);
+      const lost = lostConnection(ended, String(res?.result ?? a.stderr), downMs), status = lost ? "infra_error" : ended, infraError = status === "infra_error";
       return { ...run, hash: print.hash, cli: print.cli, at: new Date().toISOString(), status, passed: status === "pass", testsPass: g.testsPass, infraError,
         lines: g.lines, changed: g.changed, outOfScope: g.outOfScope,
         // No cost reported (killed or crashed): assume the whole per-run cap, so the budget is never understated.
         usd: res?.total_cost_usd ?? config.maxUsdPerRun, usdKnown: res?.total_cost_usd !== undefined,
-        turns: res?.num_turns ?? null, durationMs: a.durationMs, modelUsage: res?.modelUsage ?? null,
+        turns: res?.num_turns ?? null, durationMs: a.durationMs, offlineMs: downMs, lostConnection: lost || undefined, modelUsage: res?.modelUsage ?? null,
         testOutput: status === "test_fail" ? g.output.slice(-1500) : undefined,
         error: infraError ? String(res?.result ?? a.stderr).slice(0, 300) : undefined };
     } finally { await dropWorkspace(workspace); }
@@ -100,17 +104,20 @@ async function execute() {
       // Reserve the per-run cap for everything in flight before starting another run.
       if (spent + (inFlight + 1) * config.maxUsdPerRun > budget) { stop ||= "budget reached"; return; }
       const run = queue.shift(); inFlight++;
+      await network.ready();
       try {
         const r = await one(run);
         await appendFile(rawFile, JSON.stringify(r) + "\n");
         spent += r.usd;
-        errorsInRow = r.infraError ? errorsInRow + 1 : 0;
+        if (r.lostConnection) queue.push(run); // repeated at the end; an outage is not a broken setup
+        else errorsInRow = r.infraError ? errorsInRow + 1 : 0;
         if (errorsInRow >= 3) stop = "three errors in a row: " + r.error;
         console.log(`${r.status.padEnd(11)} ${run.key}  ${money(r.usd)}  ${r.turns ?? "?"} turns  +${r.lines.source.added} lines  total ${money(spent)}`);
       } catch (e) { stop = "runner error: " + e.message; } finally { inFlight--; }
     }
   }
   await Promise.all(Array.from({ length: concurrency }, worker));
+  network.stop();
   if (stop) { console.log("Stopped: " + stop); process.exitCode = 2; }
 }
 
