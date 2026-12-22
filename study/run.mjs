@@ -19,6 +19,9 @@ const design = config.designs[config.design];
 const outDir = path.resolve(opt.out ?? path.join(HERE, "results", mode === "pilot" ? "pilot-prs" : "full-prs"));
 const isPilot = path.basename(outDir).startsWith("pilot");
 const rawFile = path.join(outDir, "runs.jsonl");
+/** Earlier setups whose runs still count, because what changed cannot reach the agent or the grade. See History, item 14. */
+const SAME_SETUP = ["2770c1f61271678c5646ef479e337caf5139da103a40deb82213ec5e45716a8f"];
+const inStudy = (r) => tasks.some((t) => t.id === r.task);
 const money = (n) => "$" + n.toFixed(2);
 function fail(msg) { console.error(msg); process.exit(1); }
 
@@ -72,7 +75,7 @@ async function execute() {
   const rules = await loadRules();
   await mkdir(outDir, { recursive: true });
   const previous = await loadRuns();
-  if (previous.some((r) => r.hash !== print.hash)) fail(`${outDir} holds runs from a different setup. Use another --out.`);
+  if (previous.some((r) => r.hash !== print.hash && !SAME_SETUP.includes(r.hash))) fail(`${outDir} holds runs from a different setup. Use another --out.`);
   const done = new Set(previous.filter((r) => !r.infraError).map((r) => r.key));
   const queue = plan().filter((r) => !done.has(r.key));
   let spent = previous.reduce((s, r) => s + r.usd, 0), inFlight = 0, errorsInRow = 0, stop = "";
@@ -122,7 +125,7 @@ async function execute() {
 }
 
 async function report() {
-  const runs = (await loadRuns()).filter((r) => !r.infraError);
+  const runs = (await loadRuns()).filter((r) => !r.infraError && inStudy(r));
   if (!runs.length) fail("no runs in " + rawFile);
   const avg = (l, f) => l.reduce((s, r) => s + f(r), 0) / l.length, sum = (l, f) => l.reduce((s, r) => s + f(r), 0);
   const count = (l) => Object.fromEntries(["pass", "test_fail", ...CAPS].map((k) => [k, l.filter((r) => r.status === k).length]));

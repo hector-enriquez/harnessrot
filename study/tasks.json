@@ -71,41 +71,6 @@
       "room": "little"
     },
     {
-      "id": "prathamdby/pr-agent#867",
-      "license": "MIT",
-      "stars": 65,
-      "pullRequest": "https://github.com/prathamdby/pr-agent/pull/867",
-      "issue": "https://github.com/prathamdby/pr-agent/issues/865",
-      "issueSha256": "a6bc46a8d39cef7ad573b26e7d41bac4b1ab21d0b4c520cf3a57431d99d3eaca",
-      "opened": "2026-11-13",
-      "merged": "2026-11-13",
-      "base": "882271cd68a7e44f627cb7c7f451e6e93daaf221",
-      "fix": "ac9ad653d725aec6f8d22e6477d37a339a52e0ca",
-      "source": [
-        "src/agent/execution/injectReturn.ts"
-      ],
-      "tests": [
-        "test/codeMode.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "test/codeMode.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 48,
-        "removed": 19
-      },
-      "testSeconds": 3.2,
-      "room": "some"
-    },
-    {
       "id": "openapistack/openapi-backend#1067",
       "license": "MIT",
       "stars": 689,
@@ -139,43 +104,6 @@
       },
       "testSeconds": 2.0,
       "room": "some"
-    },
-    {
-      "id": "prathamdby/pr-agent#860",
-      "license": "MIT",
-      "stars": 65,
-      "pullRequest": "https://github.com/prathamdby/pr-agent/pull/860",
-      "issue": "https://github.com/prathamdby/pr-agent/issues/857",
-      "issueSha256": "6aafbdbad07cdd02d26c00889a7bc548d5ec0e200a616d32b85b942ea677345f",
-      "opened": "2026-11-11",
-      "merged": "2026-11-11",
-      "base": "8d5840b1c7abd269b5b8ee3ce556c099765ed78d",
-      "fix": "4bd53e37bbd7858d4b35347866b8a7b6193ab12f",
-      "source": [
-        "src/agentWork/runtime.ts"
-      ],
-      "tests": [
-        "test/agentWorkRuntime.test.ts",
-        "test/integration/webhookDedupe.integration.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "test/agentWorkRuntime.test.ts",
-            "test/integration/webhookDedupe.integration.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 10,
-        "removed": 5
-      },
-      "testSeconds": 2.7,
-      "room": "little"
     },
     {
       "id": "atilladeniz/Kubeli#605",
@@ -356,41 +284,6 @@
         "removed": 29
       },
       "testSeconds": 1.7,
-      "room": "some"
-    },
-    {
-      "id": "prapaa-ai/agav#1369",
-      "license": "Apache-2.0",
-      "stars": 211,
-      "pullRequest": "https://github.com/prapaa-ai/agav/pull/1369",
-      "issue": "https://github.com/prapaa-ai/agav/issues/1073",
-      "issueSha256": "8fff7941c5356b44fef6be187bf5201464fc74f88c86dc911380c3804b57cbb7",
-      "opened": "2026-12-13",
-      "merged": "2026-12-15",
-      "base": "52bcfdba955d708dd210732d8d6844e87fcf4d56",
-      "fix": "356b39c99e7d7644ac0dbd9c4e26d3c92277a97f",
-      "source": [
-        "source/components/request-queue.tsx"
-      ],
-      "tests": [
-        "source/__tests__/request-queue.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "source/__tests__/request-queue.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 18,
-        "removed": 7
-      },
-      "testSeconds": 5.7,
       "room": "some"
     },
     {
@@ -1214,6 +1107,18 @@
     {
       "id": "yuque/yuque-mcp-server#92",
       "reason": "little room"
+    },
+    {
+      "id": "prathamdby/pr-agent#860",
+      "reason": "its full test suite never ends in the sandbox"
+    },
+    {
+      "id": "prathamdby/pr-agent#867",
+      "reason": "its full test suite never ends in the sandbox"
+    },
+    {
+      "id": "prapaa-ai/agav#1369",
+      "reason": "its full test suite never ends in the sandbox"
     }
   ]
 }

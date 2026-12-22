@@ -106,7 +106,14 @@ export async function createWorkspace(task, rules) {
     return dir;
   } catch (e) { await dropWorkspace(dir); throw e; }
 }
-export const dropWorkspace = (dir) => rm(path.dirname(dir), { recursive: true, force: true });
+/** Deletes a temporary folder even if a test left it read-only or a killed process is still writing. Never stops the study. */
+export async function remove(dir) {
+  const gone = () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).then(() => true, () => false);
+  if (await gone()) return;
+  await exec("chmod", ["-R", "u+rwX", dir]);
+  if (!(await gone())) console.log(`could not delete ${dir}`);
+}
+export const dropWorkspace = (dir) => remove(path.dirname(dir));
 
 const TEST = /(^|\/)(tests?|__tests__|spec|e2e|__snapshots__|fixtures?|__fixtures__|__mocks__)\/|\.(test|spec|test-d|cy)\.[cm]?[jt]sx?$|\.snap$/i;
 const CODE = /\.[cm]?[jt]sx?$|\.(vue|svelte)$/;
