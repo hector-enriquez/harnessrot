@@ -1,6 +1,6 @@
 # Launch study: do popular rule files age?
 
-**Status: pilot done, no results yet. The full study is on hold until the tasks are harder.** The protocol was written before seeing any data. Every later change is listed under [Changes](#changes-after-the-pilot).
+**Status: no results yet. The first task set was too easy and is being replaced with real pull requests.** The design table below describes the first set until the new one is final. The protocol was written before seeing any data. Every later change is listed under [Changes](#changes-after-the-pilot).
 
 ## Question
 
@@ -34,6 +34,23 @@ Decided before any further run:
 4. **New secondary result:** lines of code added outside test files. Both rule files ask for small, simple changes, and pass rate does not measure that.
 
 What this costs: the final tasks are chosen because Claude sometimes fails them without rules, so the results describe hard tasks, not everyday ones. The primary result, the margin, the models and the rule files stay the same.
+
+### Second change: real pull requests
+
+**2026-12-22.** Screening ran the other 17 tasks: 34 runs, $3.72, all passed. All 20 tasks are dropped. Most were solved in about 10 added lines, which leaves little room for the overbuilding that both rule files try to prevent.
+
+The new tasks come from real pull requests. These criteria were written before searching:
+
+- **Repository:** public, mostly TypeScript, not a fork or archived, 50 to 20,000 stars, with an MIT, Apache-2.0, BSD or ISC license.
+- **Date:** the pull request was opened and merged between 2026-11-01 and 2026-12-21. The published training data cutoff of Claude Opus 5.6 is October 2026. An older fix could be in the training data of the new model and not the old one, which would look like decay.
+- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for.
+- **Size:** 1 to 10 source files and 15 to 400 changed source lines, plus at least one changed test file.
+- **Problem statement:** it closes an issue that explains the problem. The agent gets the issue text, never the pull request.
+- **Tests:** they run offline in under two minutes, fail before the fix and pass after it, three times in a row.
+- **Fairness:** a task is dropped if its tests check something the issue does not say and the code does not suggest, such as a new function name or an exact message.
+- **Spread:** at most two tasks per repository.
+
+Planned measures, to be fixed before any paid run: source lines changed as the primary result, with the pull request's tests as the quality check. Files touched outside the pull request, cost and turns are secondary.
 
 ## Limits, stated in advance
 
