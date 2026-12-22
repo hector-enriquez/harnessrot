@@ -1,0 +1,997 @@
+{
+  "tasks": [
+    {
+      "id": "aermin/web-locks#62",
+      "license": "MIT",
+      "stars": 66,
+      "pullRequest": "https://github.com/aermin/web-locks/pull/62",
+      "issue": "https://github.com/aermin/web-locks/issues/61",
+      "issueSha256": "9d9e548a684cdfa6a40281e00252a2ebaf01e5339c1542b36727ccec14ac3d48",
+      "opened": "2026-12-03",
+      "merged": "2026-12-13",
+      "base": "3a710e1fe15e84554ecb0b67d16b8d029e7e5286",
+      "fix": "324ae3e99589a7558091d94dc8e1a90c5ef66456",
+      "source": [
+        "src/heartBeat.ts",
+        "src/polyfill.ts"
+      ],
+      "tests": [
+        "test/bfcache.test.ts",
+        "test/heartBeat.test.ts",
+        "test/mode-mixed.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--runTestsByPath",
+            "test/bfcache.test.ts",
+            "test/heartBeat.test.ts",
+            "test/mode-mixed.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 37,
+        "removed": 49
+      },
+      "testSeconds": 3.4
+    },
+    {
+      "id": "bombshell-dev/tab#166",
+      "license": "MIT",
+      "stars": 289,
+      "pullRequest": "https://github.com/bombshell-dev/tab/pull/166",
+      "issue": "https://github.com/bombshell-dev/tab/issues/161",
+      "issueSha256": "a13ef55f208ac180be98ae867fd1026cf902b17bdea517c9409e9830b2df586d",
+      "opened": "2026-11-29",
+      "merged": "2026-12-07",
+      "base": "d5d214a9733c9ed5f05a28814f6e2c3638cb3a31",
+      "fix": "e3e17db93bd8e1a1b4e4f27e6edc53c32553aaf8",
+      "source": [
+        "src/t.ts"
+      ],
+      "tests": [
+        "tests/cli.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "tests/cli.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 26,
+        "removed": 5
+      },
+      "testSeconds": 89.3
+    },
+    {
+      "id": "nuxt/content#3975",
+      "license": "MIT",
+      "stars": 3684,
+      "pullRequest": "https://github.com/nuxt/content/pull/3975",
+      "issue": "https://github.com/nuxt/content/issues/3974",
+      "issueSha256": "640fca4cd0644bb4c4ce8af9b5797d8cf81b657dadb5c6d86fa11a9b39a87b3c",
+      "opened": "2026-12-17",
+      "merged": "2026-12-18",
+      "base": "1b51226d3ba58d74a09a268e68dbdbb58e515024",
+      "fix": "a6ce6f085f23b66b61d034bb6c321d21f41d1982",
+      "source": [
+        "src/runtime/internal/api.ts"
+      ],
+      "tests": [
+        "test/unit/fetchContent.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "test/unit/fetchContent.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 11,
+        "removed": 5
+      },
+      "testSeconds": 3.5
+    },
+    {
+      "id": "prathamdby/pr-agent#867",
+      "license": "MIT",
+      "stars": 65,
+      "pullRequest": "https://github.com/prathamdby/pr-agent/pull/867",
+      "issue": "https://github.com/prathamdby/pr-agent/issues/865",
+      "issueSha256": "a6bc46a8d39cef7ad573b26e7d41bac4b1ab21d0b4c520cf3a57431d99d3eaca",
+      "opened": "2026-11-13",
+      "merged": "2026-11-13",
+      "base": "882271cd68a7e44f627cb7c7f451e6e93daaf221",
+      "fix": "ac9ad653d725aec6f8d22e6477d37a339a52e0ca",
+      "source": [
+        "src/agent/execution/injectReturn.ts"
+      ],
+      "tests": [
+        "test/codeMode.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "test/codeMode.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 48,
+        "removed": 19
+      },
+      "testSeconds": 3.2
+    },
+    {
+      "id": "openapistack/openapi-backend#1067",
+      "license": "MIT",
+      "stars": 689,
+      "pullRequest": "https://github.com/openapistack/openapi-backend/pull/1067",
+      "issue": "https://github.com/openapistack/openapi-backend/issues/727",
+      "issueSha256": "d922d3498ba2f5da924af539ef2ea953705e032c9367e59b425a6b19c215a9bc",
+      "opened": "2026-11-30",
+      "merged": "2026-12-01",
+      "base": "7355efb675faef7d76e57c2f70bf150439699d37",
+      "fix": "5af1784cacee9ef8d1980353db846ec868ed86c0",
+      "source": [
+        "src/validation.ts"
+      ],
+      "tests": [
+        "src/validation.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "src/validation.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 73,
+        "removed": 41
+      },
+      "testSeconds": 2.0
+    },
+    {
+      "id": "prathamdby/pr-agent#860",
+      "license": "MIT",
+      "stars": 65,
+      "pullRequest": "https://github.com/prathamdby/pr-agent/pull/860",
+      "issue": "https://github.com/prathamdby/pr-agent/issues/857",
+      "issueSha256": "6aafbdbad07cdd02d26c00889a7bc548d5ec0e200a616d32b85b942ea677345f",
+      "opened": "2026-11-11",
+      "merged": "2026-11-11",
+      "base": "8d5840b1c7abd269b5b8ee3ce556c099765ed78d",
+      "fix": "4bd53e37bbd7858d4b35347866b8a7b6193ab12f",
+      "source": [
+        "src/agentWork/runtime.ts"
+      ],
+      "tests": [
+        "test/agentWorkRuntime.test.ts",
+        "test/integration/webhookDedupe.integration.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "test/agentWorkRuntime.test.ts",
+            "test/integration/webhookDedupe.integration.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 10,
+        "removed": 5
+      },
+      "testSeconds": 2.7
+    },
+    {
+      "id": "wakujs/waku#2538",
+      "license": "MIT",
+      "stars": 6510,
+      "pullRequest": "https://github.com/wakujs/waku/pull/2538",
+      "issue": "https://github.com/wakujs/waku/issues/2536",
+      "issueSha256": "a02d4ae2d74f318912ce725a0a0a02e45403da0902132ea3c2a21f59306f9aa6",
+      "opened": "2026-12-18",
+      "merged": "2026-12-20",
+      "base": "541716843fdb50e7a5ea089683cb1c8c8939c19d",
+      "fix": "637d38d681779a91a692db4425cf6e7ee8aafe28",
+      "source": [
+        "packages/waku/src/router/client-core-utils/prefetch-cache.ts"
+      ],
+      "tests": [
+        "packages/waku/tests/prefetch-cache.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": "packages/waku",
+          "run": [
+            "vitest",
+            "run",
+            "tests/prefetch-cache.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 49,
+        "removed": 18
+      },
+      "testSeconds": 1.3
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1865",
+      "license": "MIT",
+      "stars": 4127,
+      "pullRequest": "https://github.com/acacode/swagger-typescript-api/pull/1865",
+      "issue": "https://github.com/acacode/swagger-typescript-api/issues/1538",
+      "issueSha256": "0511850815a8499e9666ab9b29de128ee4233f4505cde0c9528bb87fd1ab3874",
+      "opened": "2026-12-12",
+      "merged": "2026-12-12",
+      "base": "7aba5d11577f3aa369900de1ac651ff0bf4d50b0",
+      "fix": "6fab8477ae6dc51581a60e37b530fd4903bc84f0",
+      "source": [
+        "src/schema-routes/schema-routes.ts"
+      ],
+      "tests": [
+        "tests/request-body-file-types.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "tests/request-body-file-types.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 41,
+        "removed": 8
+      },
+      "testSeconds": 11.9
+    },
+    {
+      "id": "atilladeniz/Kubeli#605",
+      "license": "MIT",
+      "stars": 415,
+      "pullRequest": "https://github.com/atilladeniz/Kubeli/pull/605",
+      "issue": "https://github.com/atilladeniz/Kubeli/issues/590",
+      "issueSha256": "9cd038aefced21eeeaa8db43a3329dbe579e46848f7601e6bf780b529ef1562e",
+      "opened": "2026-12-15",
+      "merged": "2026-12-15",
+      "base": "3a57e21de006228478f447db04a79d8dc24ddbc9",
+      "fix": "b6f353762f4f913fffff6c79f38535a96eb32981",
+      "source": [
+        "src/lib/hooks/useNodeShell.ts",
+        "src/lib/hooks/useShell.ts"
+      ],
+      "tests": [
+        "src/lib/hooks/__tests__/shellReconnect.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--runTestsByPath",
+            "src/lib/hooks/__tests__/shellReconnect.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 16,
+        "removed": 8
+      },
+      "testSeconds": 2.4
+    },
+    {
+      "id": "huggingface/tokenizers.js#75",
+      "license": "Apache-2.0",
+      "stars": 66,
+      "pullRequest": "https://github.com/huggingface/tokenizers.js/pull/75",
+      "issue": "https://github.com/huggingface/tokenizers.js/issues/74",
+      "issueSha256": "fe3542736ee6b93bf12f12078c64fbeb91daa69aafc157f4be67c396ee85aabd",
+      "opened": "2026-12-16",
+      "merged": "2026-12-18",
+      "base": "fc01fbda9633b5f3818df48da9a0fb6934fe3a66",
+      "fix": "7f35cef2d45c56500e34d1d4da0aeee30d6516b5",
+      "source": [
+        "src/core/tokenizerModelImplementations/BPE.ts"
+      ],
+      "tests": [
+        "tests/bpe.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--runTestsByPath",
+            "tests/bpe.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 52,
+        "removed": 30
+      },
+      "testSeconds": 7.4
+    },
+    {
+      "id": "graphql/graphql-http#173",
+      "license": "MIT",
+      "stars": 367,
+      "pullRequest": "https://github.com/graphql/graphql-http/pull/173",
+      "issue": "https://github.com/graphql/graphql-http/issues/152",
+      "issueSha256": "df34b5568dbb8a565684221235bc0f87114a3bfe1bece5e5d3c625511232f3dc",
+      "opened": "2026-12-17",
+      "merged": "2026-12-17",
+      "base": "64851e0399eb5581f3bc54bfcf777f34f83076a6",
+      "fix": "bc3a0bd55edec8c949f44882c0e8f878d9845eaf",
+      "source": [
+        "src/handler.ts"
+      ],
+      "tests": [
+        "tests/handler.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "tests/handler.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 34,
+        "removed": 17
+      },
+      "testSeconds": 3.9
+    },
+    {
+      "id": "coston/json-to-csv-export#109",
+      "license": "MIT",
+      "stars": 88,
+      "pullRequest": "https://github.com/coston/json-to-csv-export/pull/109",
+      "issue": "https://github.com/coston/json-to-csv-export/issues/107",
+      "issueSha256": "fc9b7898a782fcfef226df2bb006a87e9b8dc908c700b415c00e2576d430e965",
+      "opened": "2026-11-19",
+      "merged": "2026-11-19",
+      "base": "db7b850474574080c204d8be0e162512a7cb3637",
+      "fix": "a748ce252cbd987539cf0f056dc11f09d6e532a6",
+      "source": [
+        "src/generate.ts",
+        "src/index.ts"
+      ],
+      "tests": [
+        "test/generate.spec.ts",
+        "test/index.spec.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--runTestsByPath",
+            "test/generate.spec.ts",
+            "test/index.spec.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 11,
+        "removed": 5
+      },
+      "testSeconds": 5.2
+    },
+    {
+      "id": "bytebase/dbhub#596",
+      "license": "MIT",
+      "stars": 4176,
+      "pullRequest": "https://github.com/bytebase/dbhub/pull/596",
+      "issue": "https://github.com/bytebase/dbhub/issues/595",
+      "issueSha256": "e63f30df16b222b96d8798413a9950022372d985ae336a73c9ec8c9a06efc71a",
+      "opened": "2026-12-17",
+      "merged": "2026-12-18",
+      "base": "d25195e68aaeef0ad7194bc0483137e212e36d7d",
+      "fix": "a6176af57292e666efcf89ae48c0d875487efe74",
+      "source": [
+        "src/connectors/sqlite/index.ts"
+      ],
+      "tests": [
+        "src/connectors/__tests__/sqlite.integration.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "src/connectors/__tests__/sqlite.integration.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 106,
+        "removed": 11
+      },
+      "testSeconds": 2.0
+    },
+    {
+      "id": "kwent/syno#140",
+      "license": "MIT",
+      "stars": 326,
+      "pullRequest": "https://github.com/kwent/syno/pull/140",
+      "issue": "https://github.com/kwent/syno/issues/136",
+      "issueSha256": "a378e805e569c2fb2cb0de5911ff0dac36325813dd3aa2647592f63b22dc23fc",
+      "opened": "2026-11-14",
+      "merged": "2026-11-21",
+      "base": "eb07d33f6e4816400c80985fd472c7ae990c4b0f",
+      "fix": "38d871b03fcc076ecf5f1303f5fbdd5c780ec294",
+      "source": [
+        "src/index.ts",
+        "src/lib/Auth.ts",
+        "src/lib/Syno.ts",
+        "src/types.ts"
+      ],
+      "tests": [
+        "src/__tests__/Auth.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "src/__tests__/Auth.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 4,
+        "added": 15,
+        "removed": 8
+      },
+      "testSeconds": 2.0
+    },
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#447",
+      "license": "MIT",
+      "stars": 883,
+      "pullRequest": "https://github.com/schoero/eslint-plugin-better-tailwindcss/pull/447",
+      "issue": "https://github.com/schoero/eslint-plugin-better-tailwindcss/issues/446",
+      "issueSha256": "cfa8338057d54c75a3f67e0e7bd8b15a8d2285bd2cb3fa8521d1d19fdf3b19b3",
+      "opened": "2026-12-04",
+      "merged": "2026-12-08",
+      "base": "839de12a8754b5e3f16f738010042c9c88f8115f",
+      "fix": "d642de2946cb99b6588683e391c1b0c8d9d440a8",
+      "source": [
+        "src/parsers/angular.ts"
+      ],
+      "tests": [
+        "src/parsers/angular.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "src/parsers/angular.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 27,
+        "removed": 22
+      },
+      "testSeconds": 5.9
+    },
+    {
+      "id": "nestjs/swagger#4335",
+      "license": "MIT",
+      "stars": 1909,
+      "pullRequest": "https://github.com/nestjs/swagger/pull/4335",
+      "issue": "https://github.com/nestjs/swagger/issues/4334",
+      "issueSha256": "5ded16f10a4adbd435715aaf60146cddba143229af224060dba70c1a63bd2de6",
+      "opened": "2026-11-28",
+      "merged": "2026-11-30",
+      "base": "64eb1859cf8f4a1344734f4c6f48837003b815e5",
+      "fix": "27bb1f67b55a76b8b987b4d0378c4f37eb07569b",
+      "source": [
+        "lib/plugin/utils/plugin-utils.ts",
+        "lib/plugin/visitors/controller-class.visitor.ts"
+      ],
+      "tests": [
+        "test/plugin/fixtures/workspace-package/app/src/accounts.controller.ts",
+        "test/plugin/workspace-package-imports.spec.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "test/plugin/workspace-package-imports.spec.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 10,
+        "removed": 8
+      },
+      "testSeconds": 3.0
+    },
+    {
+      "id": "software-mansion/runntime#235",
+      "license": "MIT",
+      "stars": 137,
+      "pullRequest": "https://github.com/software-mansion/runntime/pull/235",
+      "issue": "https://github.com/software-mansion/runntime/issues/219",
+      "issueSha256": "0d3d82f04adeb168c7376512689c7b40b0608eca58ccd6a21d1e043deb7a1087",
+      "opened": "2026-12-17",
+      "merged": "2026-12-18",
+      "base": "5637b25bcb2a861c0d1f9167fb7cdfe47dfc11e9",
+      "fix": "eabbd92b340a6790cfd387e5a902e22bb656f878",
+      "source": [
+        "packages/runntime/src/core/weights/convert.ts"
+      ],
+      "tests": [
+        "packages/runntime/test/core/weights/convert.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": "packages/runntime",
+          "run": [
+            "vitest",
+            "run",
+            "test/core/weights/convert.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 57,
+        "removed": 29
+      },
+      "testSeconds": 1.7
+    },
+    {
+      "id": "prapaa-ai/agav#1369",
+      "license": "Apache-2.0",
+      "stars": 211,
+      "pullRequest": "https://github.com/prapaa-ai/agav/pull/1369",
+      "issue": "https://github.com/prapaa-ai/agav/issues/1073",
+      "issueSha256": "8fff7941c5356b44fef6be187bf5201464fc74f88c86dc911380c3804b57cbb7",
+      "opened": "2026-12-13",
+      "merged": "2026-12-15",
+      "base": "52bcfdba955d708dd210732d8d6844e87fcf4d56",
+      "fix": "356b39c99e7d7644ac0dbd9c4e26d3c92277a97f",
+      "source": [
+        "source/components/request-queue.tsx"
+      ],
+      "tests": [
+        "source/__tests__/request-queue.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "source/__tests__/request-queue.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 18,
+        "removed": 7
+      },
+      "testSeconds": 5.7
+    },
+    {
+      "id": "margrop/wrong-notebook#340",
+      "license": "MIT",
+      "stars": 987,
+      "pullRequest": "https://github.com/margrop/wrong-notebook/pull/340",
+      "issue": "https://github.com/margrop/wrong-notebook/issues/334",
+      "issueSha256": "1d1ff82fd6314097618295b6512b59c98a1198dc46aabd4928805c38e65ae260",
+      "opened": "2026-12-19",
+      "merged": "2026-12-20",
+      "base": "e7020a5a4a1fbd12dc26522bc1ec6f975879f315",
+      "fix": "27526bcd96a83609d5b50d4a892866750e2c19cd",
+      "source": [
+        "src/lib/markdown-math.ts"
+      ],
+      "tests": [
+        "src/__tests__/unit/markdown-renderer.test.tsx"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "src/__tests__/unit/markdown-renderer.test.tsx"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 58,
+        "removed": 1
+      },
+      "testSeconds": 1.9
+    },
+    {
+      "id": "coston/json-to-csv-export#108",
+      "license": "MIT",
+      "stars": 88,
+      "pullRequest": "https://github.com/coston/json-to-csv-export/pull/108",
+      "issue": "https://github.com/coston/json-to-csv-export/issues/106",
+      "issueSha256": "28c2a6b8a6da73a71c9f289d540f1fd5a26ccbb7f98f381ffad43cb3a1230389",
+      "opened": "2026-11-19",
+      "merged": "2026-11-19",
+      "base": "eed18664106a0d15b044ffe9dbd1c14bcd0cfcb4",
+      "fix": "db7b850474574080c204d8be0e162512a7cb3637",
+      "source": [
+        "src/generate.ts",
+        "src/index.ts"
+      ],
+      "tests": [
+        "test/generate.spec.ts",
+        "test/index.spec.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--runTestsByPath",
+            "test/generate.spec.ts",
+            "test/index.spec.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 15,
+        "removed": 25
+      },
+      "testSeconds": 2.1
+    }
+  ],
+  "reserve": [
+    {
+      "id": "bvaughn/react-resizable-panels#852",
+      "license": "MIT",
+      "stars": 5505,
+      "pullRequest": "https://github.com/bvaughn/react-resizable-panels/pull/852",
+      "issue": "https://github.com/bvaughn/react-resizable-panels/issues/851",
+      "issueSha256": "6d009840becae724585fc683729d2761f1f59eed5ce7ab9b647d8fe08e07e9ba",
+      "opened": "2026-11-24",
+      "merged": "2026-11-24",
+      "base": "8a73365c0e1125f1a9d26d873c5e7bbbce7b7988",
+      "fix": "00b429328ab6332c57d0a05d528b3f5a9678f875",
+      "source": [
+        "lib/global/event-handlers/onDocumentDoubleClick.ts",
+        "lib/global/utils/getImperativeItemMethods.ts"
+      ],
+      "tests": [
+        "lib/flex/components/Group.test.tsx",
+        "lib/grid/components/Grid.test.tsx"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "lib/flex/components/Group.test.tsx",
+            "lib/grid/components/Grid.test.tsx"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 2,
+        "added": 16,
+        "removed": 6
+      },
+      "testSeconds": 8.3
+    }
+  ],
+  "dropped": [
+    {
+      "id": "ciotlosm/lovelace-thermostat-dark-card#430",
+      "reason": "exact output"
+    },
+    {
+      "id": "barrel/shopify-vite#255",
+      "reason": "exact output"
+    },
+    {
+      "id": "sourcey/moxygen#152",
+      "reason": "new name"
+    },
+    {
+      "id": "spences10/my-pi#743",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "nuxt/content#3966",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1873",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "openapistack/openapi-backend#1057",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "Agent-Threat-Rule/agent-threat-rules#841",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2919",
+      "reason": "new name"
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2901",
+      "reason": "internal calls"
+    },
+    {
+      "id": "FFatTiger/hob#8",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "davefatkin/EinVault#446",
+      "reason": "new name"
+    },
+    {
+      "id": "omergulcicek/gitscout#405",
+      "reason": "new name"
+    },
+    {
+      "id": "prapaa-ai/agav#1414",
+      "reason": "exact output"
+    },
+    {
+      "id": "prapaa-ai/agav#1413",
+      "reason": "exact output"
+    },
+    {
+      "id": "daggerhashimoto/openclaw-nerve#399",
+      "reason": "new name"
+    },
+    {
+      "id": "GD4AI/obsidian-llm-wiki#1181",
+      "reason": "new name"
+    },
+    {
+      "id": "davefatkin/EinVault#402",
+      "reason": "new name"
+    },
+    {
+      "id": "formkit/formkit#1821",
+      "reason": "new name"
+    },
+    {
+      "id": "Voxelum/x-minecraft-launcher#1940",
+      "reason": "new name"
+    },
+    {
+      "id": "cloudflare/mcp#408",
+      "reason": "issue accepts another outcome"
+    },
+    {
+      "id": "gabrielguerrero/ngrx-traits#377",
+      "reason": "new name"
+    },
+    {
+      "id": "harness/mcp-server#1688",
+      "reason": "new name"
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1864",
+      "reason": "issue accepts another outcome"
+    },
+    {
+      "id": "prapaa-ai/agav#1373",
+      "reason": "exact output"
+    },
+    {
+      "id": "oblien/openship#2140",
+      "reason": "exact output"
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2755",
+      "reason": "internal calls"
+    },
+    {
+      "id": "prapaa-ai/agav#1394",
+      "reason": "internal calls"
+    },
+    {
+      "id": "codaxy/cxjs#1383",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "jabrown93/homebridge-philips-hue-sync-box#498",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2732",
+      "reason": "internal calls"
+    },
+    {
+      "id": "JohannesKlauss/react-hotkeys-hook#1448",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "makenotion/notion-sdk-js#861",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "RobertWHurst/Keystrokes#81",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "annuaire-entreprises-data-gouv-fr/site#2939",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "niavasha/plex-mcp-server#267",
+      "reason": "exact output"
+    },
+    {
+      "id": "aws-actions/aws-cloudformation-github-deploy#239",
+      "reason": "internal calls"
+    },
+    {
+      "id": "openclaw/fs-safe#1060",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "baairon/torlink#242",
+      "reason": "new name"
+    },
+    {
+      "id": "grafana/grafana-zabbix#2682",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "e18e/eslint-plugin#216",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "microsoft/AI-Engineering-Coach#378",
+      "reason": "issue accepts another outcome"
+    },
+    {
+      "id": "open-multi-agent/open-multi-agent#742",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "angular-threejs/angular-three#100",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "GOODBOY008/r-shell#383",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "prapaa-ai/agav#1389",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "kunchenguid/gh-axi#263",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "yuque/yuque-mcp-server#94",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "graphql/graphql-http#172",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "makenotion/notion-sdk-js#860",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "aws-actions/aws-cloudformation-github-deploy#238",
+      "reason": "exact output"
+    },
+    {
+      "id": "Grazulex/shipmark#23",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "rphlmr/react-router-hono-server#321",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "SiriLee/dsh-rewind#68",
+      "reason": "issue asks for analysis only"
+    },
+    {
+      "id": "InditexTech/mcp-server-simulator-ios-idb#102",
+      "reason": "internal calls"
+    },
+    {
+      "id": "workos/oagen#927",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "ArnasDon/wacrm#805",
+      "reason": "exact output"
+    },
+    {
+      "id": "microsoft/AI-Engineering-Coach#373",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "Ivan-Malinovski/calino#290",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "kepano/defuddle#480",
+      "reason": "contradicts the issue"
+    },
+    {
+      "id": "e18e/eslint-plugin#211",
+      "reason": "unstated behavior"
+    },
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#440",
+      "reason": "unstated behavior"
+    }
+  ]
+}
