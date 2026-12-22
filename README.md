@@ -10,7 +10,7 @@
 <p align="center">
   <a href="study/README.md">Launch study</a> ·
   <a href="DESIGN.md">Design</a> ·
-  <a href="https://github.com/hector-enriquez/harnessrot/issues">Issues</a>
+  <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
 > **Status: design stage.** The command-line tool does not work yet, and the launch study has no results yet.
@@ -28,6 +28,15 @@ The idea is not tied to one vendor. Any coding agent that reads rules has this p
 
 A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
 
+## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/how-it-works-dark.svg">
+  <img src="assets/how-it-works-light.svg" alt="The same tasks run on the old and the new model, with and without rules. The comparison shows whether the rules still help, stopped helping or get in the way." width="800">
+</picture>
+
+The first version will measure each rule file as a whole. Testing it section by section comes later.
+
 ## First study: do popular rule files age?
 
 | | |
@@ -43,7 +52,7 @@ A rule that never helped has not decayed. A rule that helped the old model and d
 |---|---|
 | Claude Code | First, in design |
 | Codex | Next |
-| Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Open to contributions, one [adapter](adapters/README.md) each |
+| Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Not started. [Tell us how yours works](adapters/README.md) |
 
 The first study compares two Claude models because that is the first adapter. Later reports can cover any model jump.
 
@@ -63,7 +72,12 @@ npx harnessrot decay --margin 10 --max-budget 5   # needs an API key
 
 ## Contributing
 
-The most useful help right now is criticism of the [study protocol](study/README.md). If a task looks unfair, [open an issue](https://github.com/hector-enriquez/harnessrot/issues).
+AI developers, startups, labs, agent maintainers, rule authors and researchers can all help, with or without code. **[Find your way in](CONTRIBUTING.md#find-your-way-in).**
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/contribute-dark.svg">
+  <img src="assets/contribute-light.svg" alt="You open an issue and send a pull request from your fork. Free automatic checks run. Then the maintainer reviews and merges, or asks for changes." width="800">
+</picture>
 
 ## How this is built
 
