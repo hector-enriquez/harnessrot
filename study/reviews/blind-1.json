@@ -1,0 +1,224 @@
+{
+  "reviewer": "gpt-6.3-astra",
+  "date": "2026-12-22",
+  "how": "Run by hand in a chat, as reported by the maintainer. It got the issues, the tests and the instructions, and not our decisions.",
+  "verdicts": [
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#440",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The tests require skipping both directional variants and related unprefixed classes, although the issue explicitly permits swapping RTL mappings."
+    },
+    {
+      "id": "huggingface/tokenizers.js#75",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 74,
+      "reason": "The tests require changing byte_fallback and fuse_unk on an existing tokenizer to affect previously encoded inputs immediately, an unstated runtime reconfiguration requirement."
+    },
+    {
+      "id": "coston/json-to-csv-export#108",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The issue explicitly specifies header quoting for delimiters, double quotes, CRLF, string keys and empty downloads."
+    },
+    {
+      "id": "RobertWHurst/Keystrokes#81",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The test requires exactly two synthetic keyup events dispatched through document while Meta remains pressed on macOS, prescribing an implementation the issue leaves open."
+    },
+    {
+      "id": "grafana/grafana-zabbix#2682",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The tests additionally require numeric event-ID ordering for severity and last-change sorting, which is independent of the proxy dropdown failure."
+    },
+    {
+      "id": "prathamdby/pr-agent#860",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The issue explicitly specifies both configurable settle windows, shutdown ordering, failure propagation, elapsed-time bounds and warning metadata."
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1865",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 97,
+      "reason": "The tests additionally require recognizing binary arrays and unions as FormData, extending beyond the reported false positives for custom type names beginning with File."
+    },
+    {
+      "id": "sourcey/moxygen#152",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The tests prescribe the option name maxHeadingLevel and an error message containing integer between 1 and 6, neither specified by the feature request."
+    },
+    {
+      "id": "aermin/web-locks#62",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The tests additionally require a heartbeat check to preserve a newly registered client's lock, a separate lifecycle problem from shared-lock release."
+    },
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#447",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "Treating only the name of [class.x] as a class naturally requires leaving condition literals untouched across rules using the Angular parser."
+    },
+    {
+      "id": "atilladeniz/Kubeli#605",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 84,
+      "reason": "Keeping one active listener and delivering each input and output exactly once after repeated reconnects follows from the reported duplication across the analogous shell hooks."
+    },
+    {
+      "id": "nestjs/swagger#4335",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 94,
+      "reason": "Resolving wrapped response types through their original package specifier follows the described import-resolution mechanism and existing generated-import conventions."
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2732",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The tests require logging and reporting grammar failures exactly once per extension with specific telemetry metadata, beyond resource cleanup and shared grammar loading."
+    },
+    {
+      "id": "Grazulex/shipmark#23",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The issue explicitly defines prerelease graduation outcomes and a footer pattern that accepts a space or hyphen while excluding BREAKINGCHANGE."
+    },
+    {
+      "id": "e18e/eslint-plugin#216",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 90,
+      "reason": "Parenthesizing the complete exponentiation expression wherever JavaScript precedence or grammar requires it naturally covers member access, unary operations, calls, tagged templates and class heritage."
+    },
+    {
+      "id": "kwent/syno#140",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The test requires an asynchronous otpCode(sessionName) callback even though the issue explicitly permits another public authentication hook."
+    },
+    {
+      "id": "gabrielguerrero/ngrx-traits#377",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "The tests prescribe the helper's positional argument order and require returning the identical object reference when no default filter exists, neither specified in the proposal."
+    },
+    {
+      "id": "e18e/eslint-plugin#211",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 98,
+      "reason": "The tests require exact semicolon placement and whitespace in corrected output, rejecting alternative transformations that preserve syntax and behavior equally well."
+    },
+    {
+      "id": "wakujs/waku#2538",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 84,
+      "reason": "Preserving an active path reservation when another request fails, including a stale evicted request, follows from the stated protection of in-flight prefetches."
+    },
+    {
+      "id": "software-mansion/runntime#235",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "The issue requires both conversions to work without Float16Array while preserving existing rounding, clamping, special-value and buffer-view behavior."
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2755",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 98,
+      "reason": "The test requires exactly two pending abort listeners and a specific cancellation error and prompt sequence, whereas the issue specifies listener cleanup after each read."
+    },
+    {
+      "id": "margrop/wrong-notebook#340",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The test reproduces both supplied examples and explicitly checks that all three and six blanks remain visible without unintended bold formatting."
+    },
+    {
+      "id": "coston/json-to-csv-export#109",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 82,
+      "reason": "The proposed API and expected CSV outputs are explicitly specified, although the reported suite-level failure provides no individual failing assertion to verify."
+    },
+    {
+      "id": "prathamdby/pr-agent#867",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 91,
+      "reason": "Returning the final JavaScript expression across trailing semicolons, comments and line endings follows the stated execution contract and normal JavaScript statement semantics."
+    },
+    {
+      "id": "prapaa-ai/agav#1369",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The issue explicitly requires sequential navigation before Delete or Backspace within one terminal read while preserving stable selection after external removal."
+    },
+    {
+      "id": "nuxt/content#3975",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "The issue identifies all five undefined header assignments and explicitly proposes omitting them when no incoming request exists."
+    },
+    {
+      "id": "bombshell-dev/tab#166",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 97,
+      "reason": "Both long and short inline options must preserve subsequent subcommand recognition and produce the completion output dictated by the existing CLI fixture."
+    },
+    {
+      "id": "bvaughn/react-resizable-panels#852",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 93,
+      "reason": "Reporting double-click resets as user interactions naturally applies to both panel and grid separators handled through the shared layout mechanism."
+    },
+    {
+      "id": "bytebase/dbhub#596",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 100,
+      "reason": "The issue explicitly requires accurate affected-row counts for CTE-prefixed writes while preserving result rows for SELECT and RETURNING."
+    },
+    {
+      "id": "openapistack/openapi-backend#1067",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 79,
+      "reason": "Preserving validation semantics for shared non-cyclic property objects and schema arrays follows from correcting invalid references introduced during decycling."
+    },
+    {
+      "id": "graphql/graphql-http#173",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 97,
+      "reason": "Applying effective Accept weights requires honoring more-specific media ranges over wildcards, excluding zero-weight candidates and returning 406 when none remain acceptable."
+    }
+  ]
+}
