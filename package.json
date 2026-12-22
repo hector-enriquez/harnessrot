@@ -7,6 +7,7 @@
   "repository": { "type": "git", "url": "git+https://github.com/hector-enriquez/harnessrot.git" },
   "bugs": { "url": "https://github.com/hector-enriquez/harnessrot/issues" },
   "author": "Héctor Enríquez",
+  "license": "MIT",
   "type": "module",
   "bin": { "harnessrot": "bin/harnessrot.js" },
   "files": ["bin"],

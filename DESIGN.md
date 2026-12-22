@@ -97,4 +97,4 @@ With 20 tasks only large effects are detectable. The report says so.
 
 - TypeScript, distributed with `npx harnessrot`.
 - No telemetry.
-- Open source license to be added before the first working release.
+- MIT license.

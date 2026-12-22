@@ -12,3 +12,7 @@ npx harnessrot decay --margin 10 --max-budget 5   # needs an API key
 ```
 
 harnessrot is about decay caused by a model change. It is not an instruction-file linter, and it does not track rules that describe code that has since moved.
+
+## License
+
+MIT
