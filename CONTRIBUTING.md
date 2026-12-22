@@ -1,6 +1,6 @@
 # Contributing
 
-You do not need to write code or spend money to help. The project is in design stage, so a good objection is worth as much as a pull request.
+You do not need to write code or spend money to help. The project is at an early stage, so a good objection is worth as much as a pull request.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="assets/contribute-dark.svg">
@@ -23,8 +23,9 @@ You do not need to write code or spend money to help. The project is in design s
 | Area | Open now? |
 |---|---|
 | Documentation, bugs, protocol criticism | Yes |
+| `audit`: wrong numbers, formats it does not read | Yes. Send the `--redact` output, never a session log |
 | Notes about an agent, for a future adapter | Yes, as an issue |
-| Adapter code | Not yet. The interface comes with the first adapter, Claude Code |
+| Adapter code | Not yet. Claude Code works, and Codex will settle the interface |
 | Community reports | Not yet. The report format comes with the first study |
 
 Please open an issue before writing code for the last two, so your work is not lost.

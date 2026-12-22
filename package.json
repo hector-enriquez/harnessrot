@@ -10,7 +10,7 @@
   "license": "MIT",
   "type": "module",
   "bin": { "harnessrot": "bin/harnessrot.js" },
-  "files": ["bin"],
-  "scripts": { "test": "node --test study/stats.test.mjs scripts/check-repo.test.mjs" },
+  "files": ["bin", "core", "adapters", "pricing"],
+  "scripts": { "test": "node --test test/audit.test.mjs study/stats.test.mjs scripts/check-repo.test.mjs" },
   "engines": { "node": ">=20" }
 }
