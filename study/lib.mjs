@@ -150,7 +150,8 @@ export async function grade(task, workspace) {
       const at = path.join(repo, cwd);
       const file = [at, repo].map((d) => path.join(d, "node_modules/.bin", bin));
       const cmd = (await exists(file[0])) ? file[0] : file[1];
-      runs.push(await sandboxed([cmd, ...args], { cwd: at, dir: scratch, timeoutMs: 180_000 }));
+      // Generous on purpose: the slowest suite takes 100 seconds alone and more than 180 on a busy machine.
+      runs.push(await sandboxed([cmd, ...args], { cwd: at, dir: scratch, timeoutMs: 600_000 }));
     }
     const sum = (kind, k) => changes.filter((c) => kindOf(c.file) === kind).reduce((s, c) => s + c[k], 0);
     return {

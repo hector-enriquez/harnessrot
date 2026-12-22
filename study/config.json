@@ -1,6 +1,5 @@
 {
   "models": {"old": "claude-opus-5-5", "new": "claude-opus-5-6"},
-  "extension": {"older": "claude-opus-4-6"},
   "rules": {
     "ponytail": {"repo": "DietrichGebert/ponytail", "path": "AGENTS.md", "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67", "sha256": "b98b15e1d683ee205e124b52b8d330128593f4a87b545cf8185e2712cd1bb25f"}
   },

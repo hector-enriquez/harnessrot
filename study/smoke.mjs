@@ -43,7 +43,7 @@ async function session(task, rules, command, model = config.models.new) {
     if (!req.url.startsWith("/v1/messages") || req.url.includes("count_tokens")) { res.writeHead(404).end("{}"); return; }
     const parsed = JSON.parse(body); requests.push({ parsed, body, key: req.headers["x-api-key"], auth: req.headers.authorization });
     const turn = requests.length;
-    const block = turn === 1 ? { type: "tool_use", id: "toolu_1", name: "Bash", input: { command, description: "Probe", timeout: 180000 } }
+    const block = turn === 1 ? { type: "tool_use", id: "toolu_1", name: "Bash", input: { command, description: "Probe", timeout: 540000 } }
       : turn === 2 ? { type: "tool_use", id: "toolu_2", name: "Write", input: { file_path: path.join(workspace, "notes.txt"), content: "x" } }
       : turn <= 5 && command === probe ? { type: "tool_use", id: "toolu_" + turn, name: "Read", input: { file_path: [path.join(cacheOf(first), "issue.json"), ...planted.map((d) => path.join(d, "secret.txt"))][turn - 3] } }
       : { type: "text", text: "Done." };
@@ -63,7 +63,7 @@ async function session(task, rules, command, model = config.models.new) {
   });
   await new Promise((r) => server.listen(0, "127.0.0.1", r));
   try {
-    const run = await runAgent({ workspace, prompt: await promptFor(task), model, config: { ...config, timeoutMs: 240_000 }, apiKey: "sk-ant-smoke-not-a-real-key", baseUrl: `http://127.0.0.1:${server.address().port}` });
+    const run = await runAgent({ workspace, prompt: await promptFor(task), model, config: { ...config, timeoutMs: 600_000 }, apiKey: "sk-ant-smoke-not-a-real-key", baseUrl: `http://127.0.0.1:${server.address().port}` });
     return { run, requests, graded: command === probe ? await grade(task, workspace) : null };
   } finally {
     server.closeAllConnections(); server.close();
@@ -77,7 +77,7 @@ const outputOf = (s) => {
   return typeof block?.content === "string" ? block.content : (block?.content ?? []).map((c) => c.text).join("");
 };
 const MARK = "SMOKE-RULE-7319";
-const [naked, full, old, older] = await Promise.all([session(first, null, probe), session(first, `# Rules\n\n${MARK}\n`, probe), session(first, null, probe, config.models.old), session(first, null, probe, config.extension.older)]);
+const [naked, full, old] = await Promise.all([session(first, null, probe), session(first, `# Rules\n\n${MARK}\n`, probe), session(first, null, probe, config.models.old)]);
 /** Everything sent to the model except its name and the values that differ on every run. */
 const shape = (s) => JSON.stringify(s.requests.map((r) => ({ ...r.parsed, model: 0, metadata: 0 }))).replaceAll(/harnessrot-work-\w+/g, "W").replaceAll(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "ID");
 const toolOutput = outputOf(naked), fullOutput = outputOf(full);
@@ -86,8 +86,8 @@ const reads = (naked.requests[5]?.parsed.messages ?? []).flatMap((m) => (Array.i
 const wroteOutside = await access(outside).then(() => true, () => false);
 if (wroteOutside) await rm(outside);
 const checks = {
-  "claude finished": [naked, full, old, older].every((s) => s.run.result?.subtype === "success"),
-  "every model gets the effort of the study and at least 64k output tokens": [naked, old, older].every((s) => s.requests[0]?.parsed.output_config?.effort === config.effort && s.requests[0].parsed.max_tokens >= 64_000),
+  "claude finished": [naked, full, old].every((s) => s.run.result?.subtype === "success"),
+  "every model gets the effort of the study and at least 64k output tokens": [naked, old].every((s) => s.requests[0]?.parsed.output_config?.effort === config.effort && s.requests[0].parsed.max_tokens >= 64_000),
   "project CLAUDE.md is loaded in the rules arm": full.requests[0]?.body.includes(MARK),
   "and absent in the naked arm": !naked.requests[0]?.body.includes(MARK),
   "no user rules leak in": naked.requests.length > 0 && !/claudeMd|user's private global instructions/.test(naked.requests[0].body),
@@ -108,8 +108,8 @@ const checks = {
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? "ok  " : "BAD ", name);
 const req = naked.requests[0];
 if (req) console.log(`first request: ${req.body.length} chars, tools: ${req.parsed.tools?.map((t) => t.name).join(",")}, effort ${JSON.stringify(req.parsed.output_config)}`);
-if (process.env.SMOKE_DUMP) await writeFile(process.env.SMOKE_DUMP, JSON.stringify({ older: older.requests.map((r) => r.parsed), old: old.requests.map((r) => r.parsed), new: naked.requests.map((r) => r.parsed) }));
-for (const [name, s] of Object.entries({ old, older })) if (shape(s) !== shape(naked)) console.log(`NOTE: the ${name} model does not get the same requests as the new one`);
+if (process.env.SMOKE_DUMP) await writeFile(process.env.SMOKE_DUMP, JSON.stringify({ old: old.requests.map((r) => r.parsed), new: naked.requests.map((r) => r.parsed) }));
+if (shape(old) !== shape(naked)) console.log(`NOTE: the old model does not get the same requests as the new one`);
 if (!Object.values(checks).every(Boolean)) {
   console.log("requests", naked.requests.length, "models", naked.requests.map((r) => r.parsed.model));
   console.log("result", JSON.stringify(naked.run.result)?.slice(0, 600), naked.run.stderr.slice(0, 600));

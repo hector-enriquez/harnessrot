@@ -80,15 +80,6 @@ export function analyze(tasks, { margin, seed, level }) {
   return out;
 }
 
-/**
- * Whether the optional older model runs. It looks at money only, never at a result.
- * Cost per run: what the main study really paid, times how much dearer the older model was in the pilot.
- */
-export function extensionCost(mainRuns, pilotRuns, runsNeeded) {
-  const usd = (l) => mean(l.map((r) => r.usd)), older = (r) => r.era === "older";
-  return usd(mainRuns.filter((r) => !older(r))) * (usd(pilotRuns.filter(older)) / usd(pilotRuns.filter((r) => !older(r)))) * runsNeeded;
-}
-
 /** Largest design that fits the money left, in a fixed order. Keeps 10% aside. */
 export function affordable(usdPerRun, balance, designs) {
   return designs.find((d) => d.runs * usdPerRun <= balance * 0.9) ?? null;

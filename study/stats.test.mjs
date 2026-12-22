@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { affordable, analyze, bootstrap, cell, extensionCost, reading, unseenLoss } from "./stats.mjs";
+import { affordable, analyze, bootstrap, cell, reading, unseenLoss } from "./stats.mjs";
 import { kindOf } from "./lib.mjs";
 import { statusOf } from "./status.mjs";
 
@@ -73,11 +73,6 @@ test("a killed run has no turns and does not count as zero", () => {
   assert.equal(cell([run(5, true, 1, 12), run(5, false, 1, null)]).turns, 12);
   const t = { naked: cell([run(5, false, 1, null)]), rules: cell([run(5)]) };
   assert.equal(analyze([{ old: t, new: t }], opts).turns.new, null);
-});
-test("extension cost: what the study paid, scaled by the pilot's price gap", () => {
-  const r = (era, usd) => ({ era, usd });
-  const pilot = [r("old", 1), r("new", 1), r("older", 1.5)];
-  assert.ok(Math.abs(extensionCost([r("old", 0.4), r("new", 0.6), r("older", 99)], pilot, 120) - 90) < 1e-9);
 });
 test("design choice by cost", () => {
   const d = [{ runs: 360 }, { runs: 240 }, { runs: 160 }];

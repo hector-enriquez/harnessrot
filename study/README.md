@@ -17,7 +17,6 @@
 | Rules | none, or ponytail's `AGENTS.md` as the project's `CLAUDE.md`. This is the plain rule file, not the plugin |
 | Tasks | 19 real issues from TypeScript repositories, each with the pull request that fixed it, in [tasks.json](tasks.json). The agent gets the issue, never the pull request |
 | Repeats | 3 per cell, 228 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
-| Optional | `claude-opus-4-6`, 114 more runs, decided by [money alone](#optional-opus-46) |
 
 **The 228 runs are the complete study.** Both models run mixed together in a random order, so that a slow or changed API on one day does not look like a difference between them.
 
@@ -73,15 +72,7 @@ If the pass rate on the new model drops by more than 10 points with the rules, b
 
 ## Pilot and budget
 
-The pilot runs one small, one medium and one large task (16, 51 and 117 changed lines in the human patch) once in every cell, Opus 4.6 included: 18 runs. It measures cost and limits only. Its runs never count.
-
-### Optional: Opus 4.6
-
-It runs only if the main study is complete and its 114 runs fit in 90% of the credit left. `run.mjs extension` checks this and refuses otherwise. The estimate is what each run of the main study really cost, times how much dearer Opus 4.6 was in the pilot. **No result of the main study enters this decision**, and the report will say whether it ran.
-
-Its list price is $5 per million input tokens and $25 per million output tokens, against $4 and $20 for the other two, and its cache reads cost $0.50 against $0.20 (checked on 2026-12-22).
-
-**It gets numbers but no reading, and is never called decay.** Claude Code 2.1.355 gives Opus 4.6 a much longer system prompt that already asks for no extra features, no early abstractions and no comments. Opus 5.5 and 5.6 do not get that text. So "without rules" does not mean the same thing on Opus 4.6. It also runs after the others and has a 64,000-token output limit instead of 128,000.
+The pilot runs one small, one medium and one large task (16, 51 and 117 changed lines in the human patch) once in every cell: 12 runs. It measures cost and limits only. Its runs never count.
 
 ### Limits per run and size of the study
 
@@ -187,10 +178,9 @@ These commands are free. The next ones spend API credits and need `ANTHROPIC_API
 ```bash
 node study/run.mjs pilot --paid --max-budget 30
 node study/run.mjs full --paid --max-budget 180
-node study/run.mjs extension --paid --max-budget 250 --balance 70   # optional, only if it fits
 ```
 
-The runner reserves the per-run cap for every run in flight before starting another one, and stops when the budget is reached. Claude Code can pass its own per-run cap slightly, so also set a spend limit on the API key. `--max-budget` counts everything already spent in that phase, and the extension adds to the full study. `--balance` is the credit you have left. Run the same command again to resume.
+The runner reserves the per-run cap for every run in flight before starting another one, and stops when the budget is reached. Claude Code can pass its own per-run cap slightly, so also set a spend limit on the API key. `--max-budget` counts everything already spent in that phase. Run the same command again to resume.
 
 ## History
 
@@ -204,5 +194,7 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 6. **First outside fairness review, not blind.** A model of another family judged the 21 tasks plus 10 dropped ones, but it had also been given our notes on each task. It called 8 of the 21 unfair and 1 of the 10 dropped ones fair. No task changed because of it.
 7. **One rule file instead of two.** The question became whether ponytail still helps on Opus 5.6, with Opus 5.5 as the comparison. The earlier plan tested two rule files and kept andrej-karpathy-skills if only one fitted. Opus 4.6 was added as an optional extra, the `room` labels were written, and cost and turns moved next to the main results.
 8. **Blind fairness reviews.** Two models of another family judged the 21 tasks plus 10 dropped ones without our notes. Either of them could remove a task, and together they removed 7. A second search gave 11 candidates with `some` room, and a second blind round, with one reviewer changed, passed 6. The study went from 20 tasks to 19, and from 240 runs to 228.
+9. **Opus 4.6 was removed**, from the pilot and as an optional extra. Claude Code already gives it instructions much like ponytail's, so "without rules" would not mean the same thing on that model. Its numbers could never have been called decay, and it made the pilot 18 runs instead of 12.
+10. **More time to grade.** The tests of `tab#166` take 100 seconds alone and passed the old limit of 180 on a busy machine, which would have counted a good run as failed. The limit is now 10 minutes. The 20-minute limit of the agent did not change.
 
 Still to do before the pilot: a human review of whether each task is fair. The same rule applies: a task that it calls unfair is replaced, or dropped if no replacement is found, before any run.
