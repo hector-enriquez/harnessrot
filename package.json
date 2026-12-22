@@ -1,0 +1,14 @@
+{
+  "name": "harnessrot",
+  "version": "0.0.1",
+  "description": "Find out which rules in your CLAUDE.md, AGENTS.md and skills your new model has outgrown. Design stage.",
+  "keywords": ["claude-code", "codex", "agents-md", "claude-md", "agent-skills", "evals"],
+  "homepage": "https://github.com/hector-enriquez/harnessrot#readme",
+  "repository": { "type": "git", "url": "git+https://github.com/hector-enriquez/harnessrot.git" },
+  "bugs": { "url": "https://github.com/hector-enriquez/harnessrot/issues" },
+  "author": "Héctor Enríquez",
+  "type": "module",
+  "bin": { "harnessrot": "bin/harnessrot.js" },
+  "files": ["bin"],
+  "engines": { "node": ">=20" }
+}
