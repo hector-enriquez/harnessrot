@@ -13,7 +13,7 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-> **Status: design stage.** The command-line tool does not work yet, and the launch study has no results yet.
+> **Status: early.** `audit` works for Claude Code, from a copy of this repository. `decay`, the command that measures if a rule still helps, does not exist yet, and the launch study has no results yet.
 
 Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot will measure which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
 
@@ -50,20 +50,42 @@ The first version will measure each rule file as a whole. Testing it section by 
 
 | Agent | Status |
 |---|---|
-| Claude Code | First, in design |
+| Claude Code | `audit` works |
 | Codex | Next |
 | Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Not started. [Tell us how yours works](adapters/README.md) |
 
 The first study compares two Claude models because that is the first adapter. Later reports can cover any model jump.
 
-## Planned commands
+## Try it
 
-These do not work yet.
+`audit` lists the rules you wrote before your current model, and the skills you never use. It is free, needs Node 20 or later, and has nothing to install. It is not on npm yet.
 
 ```bash
-npx harnessrot audit            # free, local, reads your session traces
-npx harnessrot decay --margin 10 --max-budget 5   # needs an API key
+git clone https://github.com/hector-enriquez/harnessrot
+node harnessrot/bin/harnessrot.js audit
 ```
+
+An example with made-up data:
+
+```text
+Your model: claude-opus-5-6 since 2026-12-21, before that claude-opus-5-5
+
+Rules written before claude-opus-5-6: 2
+  Written for another model, most expensive first. They may still help: test before you delete.
+
+  file                                                        tokens     cost  last edit
+  ~/code/shop/CLAUDE.md                                        2,407    $1.83  2026-11-09
+  ~/code/api/AGENTS.md                                         1,199    $1.04  2026-11-29
+
+Skills never used in 30 days: 31 of 40
+  Their names and descriptions take 1,310 tokens in each session: $9.20
+```
+
+- **Private.** It reads your logs on your computer, sends nothing and changes nothing. Use `--redact` before you share a result.
+- **An estimate.** Costs use API list prices and your real cache use. A subscription does not bill them.
+- **Not a verdict.** It finds what to test. It cannot tell if a rule helps.
+
+Planned, and not working yet: `harnessrot decay --margin 10 --max-budget 5`, which needs an API key.
 
 ## What it is not
 

@@ -17,18 +17,22 @@ harnessrot measures that, for any agent, with the user's own tasks.
 
 ## Commands
 
-### `harnessrot audit` (free, local, no API key, under 5 seconds)
+### `harnessrot audit` (works for Claude Code: free, local, no API key)
 
 It reads local configuration files and session traces. The first adapter is Claude Code JSONL under `~/.claude/projects`, whose `usage` records `input_tokens`, `cache_creation_input_tokens`, `cache_read_input_tokens` and `output_tokens`.
 
 It reports three things:
-1. **Always-loaded files** (`CLAUDE.md`, `AGENTS.md`, rules), with token size.
+1. **Rule files that were really loaded** (`CLAUDE.md`, `AGENTS.md`, rules), with token size, split by whether their last edit is older than the first use of the current model. That makes a file a candidate for a test. It does not show that the file decayed.
 2. **Dead weight**: installed skills never invoked in the last N days. Only their name and description are loaded until a skill is invoked, so their cost is the description, not the body.
 3. **Cache-adjusted cost**: estimated with the session's real cache hit and miss mix and the versioned price tables in `pricing/`. Per-rule cost is an attribution estimate and is labelled as such.
 
-Two rules for reading Claude Code traces correctly:
-- **Deduplicate by message id.** The same message is written on several lines. Summing every line more than doubles the cost.
+Rules for reading Claude Code traces correctly:
+- **Deduplicate by message id, across files too.** The same message is written on several lines, and a forked session copies old messages to a new file. Summing every line more than doubles the cost.
 - **Price 5-minute and 1-hour cache writes separately**, using `cache_creation.ephemeral_5m_input_tokens` and `ephemeral_1h_input_tokens`. They cost 1.25x and 2x the input price.
+
+How the cost of one file is estimated: its tokens pay the price of a cache write on the first request, and the price of a cache read on later ones, as long as the cache still covers the whole first prompt. Tokens are estimated as 1.3 for every 4 characters, because Claude 4.7 and later produce about 30% more tokens.
+
+Speed depends on the size of the logs. One heavy user's 30 days, 3,159 files and almost 7 GB, take about 7 seconds with 8 workers.
 
 It does not claim anything about attention degradation. Traces cannot measure it.
 
@@ -80,6 +84,7 @@ The first two need at least 10 tasks.
 
 ```
 study/      the launch study: tasks, isolated runner, statistics. It will become `decay`.
+bin/, core/ the command line and the audit
 adapters/   one folder per agent (claude-code first; codex next; community: gemini-cli, opencode, cursor)
 pricing/    versioned price tables: input, output, cache write (5m and 1h), cache read
 reports/    community decay reports per model jump, to be validated by schema in CI
@@ -110,6 +115,6 @@ How do popular public rule files age when the model changes? The protocol is in 
 
 ## Stack
 
-- TypeScript, distributed with `npx harnessrot`.
+- JavaScript modules with no dependencies and no build step, to be distributed with `npx harnessrot`.
 - No telemetry.
 - MIT license.
