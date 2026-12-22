@@ -1,21 +1,29 @@
-# Launch study: do popular rule files age?
+# Launch study: is ponytail still worth it on Opus 5.6?
 
 **Status: no results yet.** The protocol below was fixed on 2026-12-22, before any model ran on these tasks. Earlier versions and the reasons for each change are in [History](#history).
 
 ## Question
 
-Do two widely used rule files help Claude Opus 5.6 less than they helped Claude Opus 5.5?
+1. **Does [ponytail](https://github.com/DietrichGebert/ponytail), a popular rule file that asks for less code, still help Claude Opus 5.6?**
+2. Does it help less than it helped Claude Opus 5.5?
+
+"It still works" is as good a result as "it stopped working", and would be published the same way.
 
 ## Design
 
 | | |
 |---|---|
-| Models | `claude-opus-5-5` and `claude-opus-5-6`, both at `high` effort |
-| Rules | none, [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills), [ponytail](https://github.com/DietrichGebert/ponytail) |
+| Models | `claude-opus-5-6` and `claude-opus-5-5`, both at `high` effort |
+| Rules | none, or ponytail's `AGENTS.md` as the project's `CLAUDE.md`. This is the plain rule file, not the plugin |
 | Tasks | 20 real issues from TypeScript repositories, each with the pull request that fixed it, in [tasks.json](tasks.json). The agent gets the issue, never the pull request |
-| Repeats | 3 per cell, 360 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
+| Repeats | 3 per cell, 240 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
+| Optional | `claude-opus-4-6`, 120 more runs, decided by [money alone](#optional-opus-46) |
 
-Rule files are pinned by commit and sha256 in [config.json](config.json). They are downloaded at run time, not copied here.
+**The 240 runs are the complete study.** Both models run mixed together in a random order, so that a slow or changed API on one day does not look like a difference between them.
+
+The rule file is pinned by commit and sha256 in [config.json](config.json). It is downloaded at run time, not copied here.
+
+**Why ponytail.** Only a rule that has an effect can lose it, and ponytail is the one with public evidence of a large one: 53% less code on Opus 5.5 in [its author's benchmark](https://github.com/DietrichGebert/ponytail#numbers) and about 44% on Opus 4.8 in [an independent one](https://github.com/Deepusleepy/ponytail-benchmark). Both tested the plugin, on other tasks. One rule file also means every run goes to one answer.
 
 ## Isolation
 
@@ -34,7 +42,11 @@ Rule files are pinned by commit and sha256 in [config.json](config.json). They a
 
 Neither is read alone. The second one drops the hardest tasks, which may be the ones where the rules helped most, so it describes how much code a correct solution takes and nothing else. As a check on that filter, the same ratio is also reported on every task and every run.
 
-**Secondary:** lines removed, test lines, source files touched outside the pull request, cost and turns.
+**Always reported with them: cost in dollars and turns**, as the change with the rules on every run, with 95% intervals. A run killed by the time limit counts with the full per-run cap as its cost and has no turns.
+
+**Every published claim, headline included, gives the pass rate, the lines and the cost together.** A rule that cuts code and costs 20% more is a different finding from one that only cuts code.
+
+**Secondary:** lines removed, test lines and source files touched outside the pull request.
 
 What counts as a source line: added lines in JavaScript, TypeScript, Vue or Svelte files that are not tests, blank lines and comments included.
 
@@ -61,21 +73,45 @@ If the pass rate on the new model drops by more than 10 points with the rules, b
 
 ## Pilot and budget
 
-The pilot runs one small, one medium and one large task (16, 51 and 117 changed lines in the human patch) once in every cell: 18 runs. It measures cost and limits only. Its runs never count.
+The pilot runs one small, one medium and one large task (16, 51 and 117 changed lines in the human patch) once in every cell, Opus 4.6 included: 18 runs. It measures cost and limits only. Its runs never count.
+
+### Optional: Opus 4.6
+
+It runs only if the main study is complete and its 120 runs fit in 90% of the credit left. `run.mjs extension` checks this and refuses otherwise. The estimate is what each run of the main study really cost, times how much dearer Opus 4.6 was in the pilot. **No result of the main study enters this decision**, and the report will say whether it ran.
+
+Its list price is $5 per million input tokens and $25 per million output tokens, against $4 and $20 for the other two, and its cache reads cost $0.50 against $0.20 (checked on 2026-12-22).
+
+**It gets numbers but no reading, and is never called decay.** Claude Code 2.1.355 gives Opus 4.6 a much longer system prompt that already asks for no extra features, no early abstractions and no comments. Opus 5.5 and 5.6 do not get that text. So "without rules" does not mean the same thing on Opus 4.6. It also runs after the others and has a 64,000-token output limit instead of 128,000.
+
+### Limits per run and size of the study
 
 - Limits per run: $2.50, 40 turns and 20 minutes. If a limit cuts a pilot run, that limit is raised before the full study.
-- With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: two rule files with 3 repeats (360 runs), one rule file with 3 repeats (240), or one rule file with 2 repeats (160). If only one rule file fits, it is karpathy, chosen now.
+- With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: 3 repeats (240 runs) or 2 repeats (160). If neither fits, the protocol changes before any run that counts.
 
 ## Limits, stated in advance
 
 - **Only large effects are visible.** In simulations with 3 repeats and a 90% pass rate, the full loss of a rule that cut 30% of the lines was detected 97% of the time, 20% was detected 67% of the time and 10% only 15%. At a 60% pass rate, a 30% cut was detected 82% of the time and a 20% cut 43%. These numbers assume a spread between runs that has not been measured yet.
 - **It compares each model as Claude Code ships it.** Claude Code 2.1.355 writes a slightly different system prompt for each one. For example, only Opus 5.5 is told to confirm actions that are hard to reverse. A difference between models can come from that text and not only from the weights.
 - 20 tasks can never show that rules are safe to remove at a 10-point margin.
-- The tasks favor small fixes with precise issues in TypeScript. Some leave little room to write too much: both `json-to-csv-export` issues give a step by step plan, and the human patch of `pr-agent#860` adds 10 source lines. This makes a line effect harder to see.
+- The tasks favor small fixes with precise issues in TypeScript. See also [Room for the rules to matter](#room-for-the-rules-to-matter).
 - Two repositories have two tasks each, and the bootstrap treats all tasks as independent. The intervals may be slightly too narrow.
 - Some tests of these projects fail inside the sandbox before any change, and one `pr-agent` test fails because its `AGENTS.md` was removed. This is the same in every arm, and none of them is graded.
-- Intervals are corrected for the two co-primary results, not for having two rule files.
-- Fewer lines is what both rule files ask for. It is not the same as better code, and a result here is not a verdict on their quality.
+- **Fair tasks may favor the rule file.** The independent benchmark found that ponytail handled bad input worse where the edge cases were not stated. Tasks whose tests check unstated behavior are dropped here for fairness, so this study cannot see that cost.
+- `high` is one level above the default effort of both models, which is `medium`. The result may differ at the default.
+- Fewer lines is what ponytail asks for. It is not the same as better code, and a result here is not a verdict on its quality.
+
+## Room for the rules to matter
+
+Ponytail asks to skip features nobody requested, reuse what exists, fix the shared root cause once, and write the shortest diff that works. That can only show on a task that leaves some choice. Before any run, each task got a `room` label in [tasks.json](tasks.json):
+
+- **`little`**: the issue already says which edit to make, and the human patch adds 16 source lines or fewer.
+- **`some`**: everything else.
+
+5 of the 20 tasks have little room (`json-to-csv-export#108` is one of them), and so does the reserve. They stay, because easy and precise issues are also real work, but they pull any line effect toward zero. The line result is also reported on the `some` tasks alone, as a secondary result.
+
+**The 8 tasks that the first outside review called unfair are all labeled `some`.** Dropping them without replacements would leave 7 tasks with room out of 12. So every replacement must have `some` room, on top of the criteria below.
+
+The labels were set by Claude Opus 5.6 from the issue and the human patch. They are a judgment, not a measurement.
 
 ## How the 20 tasks were chosen
 
@@ -131,10 +167,11 @@ These commands are free. The next ones spend API credits and need `ANTHROPIC_API
 
 ```bash
 node study/run.mjs pilot --paid --max-budget 30
-node study/run.mjs full --paid --max-budget 200
+node study/run.mjs full --paid --max-budget 180
+node study/run.mjs extension --paid --max-budget 250 --balance 70   # optional, only if it fits
 ```
 
-The runner reserves the per-run cap for every run in flight before starting another one, and stops when the budget is reached. Claude Code can pass its own per-run cap slightly, so also set a spend limit on the API key. Run the same command again to resume.
+The runner reserves the per-run cap for every run in flight before starting another one, and stops when the budget is reached. Claude Code can pass its own per-run cap slightly, so also set a spend limit on the API key. `--max-budget` counts everything already spent in that phase, and the extension adds to the full study. `--balance` is the credit you have left. Run the same command again to resume.
 
 ## History
 
@@ -146,5 +183,6 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 4. **After an outside review:** lines added became a co-primary result next to the pass rate, instead of the only one; the readings table was written; the repositories' own agent files are removed; capped runs are told apart from failed tests; and the per-run limit went from $0.50 to $2.50, because the old one could have cut most runs and counted them as failures.
 5. **While testing the new runner, without any model:** the agent could read the shared temporary folder, so each run now has its own.
 6. **First outside fairness review, not blind.** A model of another family judged the 21 tasks plus 10 dropped ones, but it had also been given our notes on each task. It called 8 of the 21 unfair and 1 of the 10 dropped ones fair. No task has changed yet because of it.
+7. **One rule file instead of two.** The question became whether ponytail still helps on Opus 5.6, with Opus 5.5 as the comparison. The earlier plan tested two rule files and kept andrej-karpathy-skills if only one fitted. Opus 4.6 was added as an optional extra, the `room` labels were written, and cost and turns moved next to the main results.
 
-Still to do before the pilot: a human review of whether each task is fair, and a blind one by a model of another family ([blind-review.mjs](blind-review.mjs)). A task that fails them is replaced by the reserve or dropped, before any run.
+Still to do before the pilot: a human review of whether each task is fair, and a blind one by a model of another family ([blind-review.mjs](blind-review.mjs)). A task that either of them calls unfair is replaced, or dropped if no replacement is found, before any run. This rule was written before seeing the blind review.

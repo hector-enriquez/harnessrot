@@ -43,7 +43,7 @@ help(model) = pass rate with the rules - pass rate without them
 decay       = help(old model) - help(new model)
 ```
 
-The pass rate is one of two measures. The launch study also compares how many lines a correct solution adds, because both rule files it tests ask for less code. The [study protocol](study/README.md#how-the-result-will-be-read) has the table that tells apart a rule the new model made obsolete, a rule that stopped working and a rule that now hurts.
+The pass rate is one of two measures. The launch study also compares how many lines a correct solution adds, because the rule file it tests asks for less code. The [study protocol](study/README.md#how-the-result-will-be-read) has the table that tells apart a rule the new model made obsolete, a rule that stopped working and a rule that now hurts.
 
 A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
 
@@ -100,7 +100,7 @@ The schema does not exist yet. Each report will record:
 
 ## Launch study (first entry in reports/)
 
-How do popular public rule files age when the model changes? The protocol is in [study/README.md](study/README.md).
+Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? The protocol is in [study/README.md](study/README.md).
 
 ## Not in v0.1
 

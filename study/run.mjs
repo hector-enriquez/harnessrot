@@ -1,9 +1,9 @@
-// node study/run.mjs plan | pilot | full | report   (pilot and full spend money and need --paid --max-budget <usd>)
+// node study/run.mjs plan | pilot | full | extension | report   (pilot, full and extension spend money and need --paid --max-budget <usd>)
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
 import { CLAUDE, cacheOf, createWorkspace, dropWorkspace, exec, exists, grade, loadTasks, promptFor, sha } from "./lib.mjs";
-import { affordable, analyze, cell } from "./stats.mjs";
+import { affordable, analyze, cell, extensionCost } from "./stats.mjs";
 import { runAgent } from "./agent.mjs";
 import { CAPS, statusOf } from "./status.mjs";
 
@@ -11,7 +11,7 @@ const HERE = import.meta.dirname;
 const { values: opt, positionals: [mode = "plan"] } = parseArgs({ allowPositionals: true, options: {
   paid: { type: "boolean" }, "max-budget": { type: "string" }, concurrency: { type: "string", default: "4" }, out: { type: "string" }, balance: { type: "string" },
 } });
-if (!["plan", "pilot", "full", "report"].includes(mode)) fail("unknown mode: " + mode);
+if (!["plan", "pilot", "full", "extension", "report"].includes(mode)) fail("unknown mode: " + mode);
 const config = JSON.parse(await readFile(path.join(HERE, "config.json"), "utf8"));
 const tasks = await loadTasks();
 const design = config.designs[config.design];
@@ -32,17 +32,18 @@ async function fingerprint() {
 
 function plan(which = mode) {
   const pilot = which === "pilot";
+  const models = { ...(which === "extension" ? {} : config.models), ...(which === "full" ? {} : config.extension) };
   const chosen = pilot ? config.pilot.map((id) => tasks.find((t) => t.id === id) ?? fail("unknown pilot task: " + id)) : tasks;
   const arms = ["naked", ...(pilot ? Object.keys(config.rules) : design.rules)];
   const runs = [];
-  for (const task of chosen) for (const [era, model] of Object.entries(config.models)) for (const arm of arms) for (let r = 0; r < (pilot ? 1 : design.repeats); r++)
+  for (const task of chosen) for (const [era, model] of Object.entries(models)) for (const arm of arms) for (let r = 0; r < (pilot ? 1 : design.repeats); r++)
     runs.push({ key: [task.id, era, arm, r].join("|"), task: task.id, era, model, arm, repeat: r });
   // Shuffled so that time of day or a slow API does not favor one cell; stable across resumes.
   return runs.sort((a, b) => (sha(config.seed + a.key) < sha(config.seed + b.key) ? -1 : 1));
 }
 
-async function loadRuns() {
-  const text = await readFile(rawFile, "utf8").catch((e) => { if (e.code === "ENOENT") return ""; throw e; });
+async function loadRuns(file = rawFile) {
+  const text = await readFile(file, "utf8").catch((e) => { if (e.code === "ENOENT") return ""; throw e; });
   return text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
@@ -58,6 +59,21 @@ async function loadRules() {
   return out;
 }
 
+/** The rule for the older model: the main study is complete and the money covers the whole extension. */
+async function checkExtension(hash) {
+  const balance = Number(opt.balance);
+  if (!(balance > 0)) fail("Add --balance <usd>: the API credit left after the main study.");
+  const runs = (await loadRuns()).filter((r) => !r.infraError), done = new Set(runs.map((r) => r.key));
+  if (runs.some((r) => r.hash !== hash)) fail("The main study used a different setup.");
+  const missing = plan("full").filter((r) => !done.has(r.key)).length;
+  if (missing) fail(`The main study is not complete: ${missing} runs missing.`);
+  const pilot = (await loadRuns(path.join(HERE, "results", "pilot-prs", "runs.jsonl"))).filter((r) => !r.infraError);
+  if (!pilot.some((r) => r.era === "older")) fail("No pilot runs of the older model.");
+  const cost = extensionCost(runs, pilot, plan("extension").length);
+  console.log(`Extension: ${plan("extension").length} runs, about ${money(cost)}. Available after keeping 10% aside: ${money(balance * 0.9)}`);
+  if (cost > balance * 0.9) fail("It does not fit, so the study ends here, as the protocol says.");
+}
+
 async function execute() {
   const budget = Number(opt["max-budget"]);
   if (!opt.paid || !(budget > 0)) fail("This spends API credits. Add --paid and --max-budget <usd>.");
@@ -68,6 +84,7 @@ async function execute() {
     if (!(await exists(path.join(cacheOf({ id }), "ready.json")))) fail(`${id} is not prepared. Run node study/prepare.mjs first.`);
   }
   const print = await fingerprint();
+  if (mode === "extension") await checkExtension(print.hash);
   const rules = await loadRules();
   await mkdir(outDir, { recursive: true });
   const previous = await loadRuns();
@@ -130,30 +147,41 @@ async function report() {
   console.log(`${runs.length} runs, ${money(total)}, ${money(total / runs.length)} each. ${capped} cut by a limit.`);
   if (capped && isPilot) console.log("Rule: a limit that cut a pilot run is raised before the full study.");
   const designs = config.designs.map((d) => ({ ...d, runs: tasks.length * 2 * (1 + d.rules.length) * d.repeats }));
-  for (const d of designs) console.log(`  ${d.name}: ${d.runs} runs, about ${money((d.runs * total) / runs.length)}`);
+  const main = runs.filter((r) => r.era !== "older"), perRun = sum(main, (r) => r.usd) / main.length;
+  for (const d of designs) console.log(`  ${d.name}: ${d.runs} runs, about ${money(d.runs * perRun)}`);
   if (opt.balance) {
-    const pick = affordable(total / runs.length, Number(opt.balance), designs);
+    const pick = affordable(perRun, Number(opt.balance), designs);
     console.log(pick ? `With ${money(Number(opt.balance))} left, the protocol picks: ${pick.name}` : `No design fits ${money(Number(opt.balance))}`);
   }
 
   const results = {}, repeats = isPilot ? 1 : design.repeats;
-  for (const arm of arms.filter((a) => a !== "naked")) {
-    const rows = [];
+  const models = { ...config.models, ...config.extension };
+  // "older" compares Opus 4.6 with Opus 5.6. It exists only if the extension ran, and gets no reading:
+  // Claude Code already gives Opus 4.6 instructions much like the rule file.
+  for (const arm of arms.filter((a) => a !== "naked")) for (const from of ["old", "older"]) {
+    const rows = [], roomy = [];
     for (const t of tasks) {
       const get = (era, a) => runs.filter((r) => r.task === t.id && r.era === era && r.arm === a);
-      const four = ["old", "new"].map((e) => [get(e, "naked"), get(e, arm)]);
+      const four = [from, "new"].map((e) => [get(e, "naked"), get(e, arm)]);
       if (four.flat().some((l) => l.length < repeats)) continue;
       rows.push({ old: { naked: cell(four[0][0]), rules: cell(four[0][1]) }, new: { naked: cell(four[1][0]), rules: cell(four[1][1]) } });
+      if (t.room === "some") roomy.push(rows.at(-1));
     }
-    if (rows.length) results[arm] = analyze(rows, config);
-    else console.log(`${arm}: no task has all four cells complete yet`);
+    if (rows.length) results[`${arm}, ${models[from]} to ${models.new}`] = { from, ...analyze(rows, config), someRoom: roomy.length ? analyze(roomy, config).lines : null, ...(from === "older" ? { reading: "DESCRIPTIVE_ONLY" } : {}) };
+    else if (from === "old") console.log(`${arm}: no task has all four cells complete yet`);
   }
   if (isPilot) console.log("This pilot measures cost and limits. It says nothing about the rules, and its runs never count.");
   else for (const [arm, r] of Object.entries(results)) {
-    const pct = (b) => `${((Math.exp(b.estimate) - 1) * 100).toFixed(0)}% [${((Math.exp(b.low) - 1) * 100).toFixed(0)}, ${((Math.exp(b.high) - 1) * 100).toFixed(0)}]`;
+    const pct = (x) => (x * 100).toFixed(0), show = (b, f = (x) => x) => (b ? `${pct(f(b.estimate))}% [${pct(f(b.low))}, ${pct(f(b.high))}]` : "no data");
+    const names = { old: models[r.from], new: models.new };
     console.log(`\n${arm}: ${r.reading}${r.passWarning ? " (warning: the pass rate dropped more than the margin)" : ""}`);
-    for (const m of ["old", "new"]) console.log(`  ${config.models[m]}: pass rate ${(r.pass[m].naked * 100).toFixed(0)}% without, ${(r.pass[m].rules * 100).toFixed(0)}% with, N=${r.pass.tasks}`
-      + (r.lines.matched ? `; lines added with the rules ${pct(r.lines[m])}, N=${r.lines.matched}` : ""));
+    // Always the four together. A line count without the others is not a result.
+    for (const m of ["new", "old"]) console.log(`  ${names[m]}, change with the rules:
+    pass rate    ${pct(r.pass[m].naked)}% to ${pct(r.pass[m].rules)}%, ${show(r.pass[m].help)} points, N=${r.pass.tasks}
+    lines added  ${r.lines.matched ? show(r.lines[m], (x) => Math.exp(x) - 1) : "no data"}, N=${r.lines.matched}
+    cost         ${show(r.cost[m])}
+    turns        ${show(r.turns[m])}
+    lines added where the task leaves some room  ${r.someRoom?.matched ? show(r.someRoom[m], (x) => Math.exp(x) - 1) : "no data"}, N=${r.someRoom?.matched ?? 0}`);
   }
   await writeFile(path.join(outDir, "report.json"), JSON.stringify({ config, hash: runs[0].hash, cli: runs[0].cli, cells, byTask, results, runs }, null, 2) + "\n");
 }

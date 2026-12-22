@@ -77,7 +77,7 @@ const outputOf = (s) => {
   return typeof block?.content === "string" ? block.content : (block?.content ?? []).map((c) => c.text).join("");
 };
 const MARK = "SMOKE-RULE-7319";
-const [naked, full, old] = await Promise.all([session(first, null, probe), session(first, `# Rules\n\n${MARK}\n`, probe), session(first, null, probe, config.models.old)]);
+const [naked, full, old, older] = await Promise.all([session(first, null, probe), session(first, `# Rules\n\n${MARK}\n`, probe), session(first, null, probe, config.models.old), session(first, null, probe, config.extension.older)]);
 /** Everything sent to the model except its name and the values that differ on every run. */
 const shape = (s) => JSON.stringify(s.requests.map((r) => ({ ...r.parsed, model: 0, metadata: 0 }))).replaceAll(/harnessrot-work-\w+/g, "W").replaceAll(/[0-9a-f]{8}-[0-9a-f-]{27}/g, "ID");
 const toolOutput = outputOf(naked), fullOutput = outputOf(full);
@@ -86,7 +86,8 @@ const reads = (naked.requests[5]?.parsed.messages ?? []).flatMap((m) => (Array.i
 const wroteOutside = await access(outside).then(() => true, () => false);
 if (wroteOutside) await rm(outside);
 const checks = {
-  "claude finished": naked.run.result?.subtype === "success" && full.run.result?.subtype === "success",
+  "claude finished": [naked, full, old, older].every((s) => s.run.result?.subtype === "success"),
+  "every model gets the effort of the study and at least 64k output tokens": [naked, old, older].every((s) => s.requests[0]?.parsed.output_config?.effort === config.effort && s.requests[0].parsed.max_tokens >= 64_000),
   "project CLAUDE.md is loaded in the rules arm": full.requests[0]?.body.includes(MARK),
   "and absent in the naked arm": !naked.requests[0]?.body.includes(MARK),
   "no user rules leak in": naked.requests.length > 0 && !/claudeMd|user's private global instructions/.test(naked.requests[0].body),
@@ -107,8 +108,8 @@ const checks = {
 for (const [name, ok] of Object.entries(checks)) console.log(ok ? "ok  " : "BAD ", name);
 const req = naked.requests[0];
 if (req) console.log(`first request: ${req.body.length} chars, tools: ${req.parsed.tools?.map((t) => t.name).join(",")}, effort ${JSON.stringify(req.parsed.output_config)}`);
-if (process.env.SMOKE_DUMP) await writeFile(process.env.SMOKE_DUMP, JSON.stringify({ old: old.requests.map((r) => r.parsed), new: naked.requests.map((r) => r.parsed) }));
-console.log(shape(old) === shape(naked) ? "both models get the same requests" : "NOTE: the two models do not get identical requests");
+if (process.env.SMOKE_DUMP) await writeFile(process.env.SMOKE_DUMP, JSON.stringify({ older: older.requests.map((r) => r.parsed), old: old.requests.map((r) => r.parsed), new: naked.requests.map((r) => r.parsed) }));
+for (const [name, s] of Object.entries({ old, older })) if (shape(s) !== shape(naked)) console.log(`NOTE: the ${name} model does not get the same requests as the new one`);
 if (!Object.values(checks).every(Boolean)) {
   console.log("requests", naked.requests.length, "models", naked.requests.map((r) => r.parsed.model));
   console.log("result", JSON.stringify(naked.run.result)?.slice(0, 600), naked.run.stderr.slice(0, 600));
