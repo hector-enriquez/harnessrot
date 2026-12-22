@@ -133,7 +133,7 @@ Filters added while searching, beyond the criteria above:
 
 Known bias: this favors small fixes with precise issues. The human patches change 15 to 117 source lines, with a median of 40.
 
-**The first fairness review was done by Claude Opus 5.6, one of the two models in the study.** It read the issue, the fix and the tests of each candidate. No model had run on any of them. A person has not checked its decisions yet. If you disagree with one, open an issue.
+**The first fairness review was done by Claude Opus 5.6, one of the two models in the study.** It read the issue, the fix and the tests of each candidate. No model had run on any of them. **No person has checked if the tasks are fair.** The check on its decisions is the blind reviews below, by models of other families. If you disagree with one, [open an issue](https://github.com/hector-enriquez/harnessrot/issues/new?template=unfair-task.yml).
 
 ### Blind reviews
 
@@ -197,4 +197,4 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 9. **Opus 4.6 was removed**, from the pilot and as an optional extra. Claude Code already gives it instructions much like ponytail's, so "without rules" would not mean the same thing on that model. Its numbers could never have been called decay, and it made the pilot 18 runs instead of 12.
 10. **More time to grade.** The tests of `tab#166` take 100 seconds alone and passed the old limit of 180 on a busy machine, which would have counted a good run as failed. The limit is now 10 minutes. The 20-minute limit of the agent did not change.
 
-Still to do before the pilot: a human review of whether each task is fair. The same rule applies: a task that it calls unfair is replaced, or dropped if no replacement is found, before any run.
+11. **No human fairness review.** One was planned before the pilot. The maintainer does not review code at this level, and a vote without understanding the tests would only look like a check, so it was removed. Each of the 19 tasks was called fair by two models in the blind reviews. If someone shows that a task is unfair before the full study starts, it is dropped. After that, it stays in the main result, and the report also shows the result without it.
