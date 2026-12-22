@@ -1,18 +1,74 @@
-# harnessrot
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/logo-dark.svg">
+    <img src="assets/logo-light.svg" alt="harnessrot" width="300">
+  </picture>
+</p>
 
-Your new model outgrew your CLAUDE.md. Find out which rules to cut.
+<p align="center"><b>Your new model outgrew your agent rules. Find out which ones to cut.</b></p>
 
-Every rule, hook or skill in your agent harness is a bet on something the model could not do. New models make some of those bets expire. harnessrot shows which parts of your `CLAUDE.md`, `AGENTS.md` and skills still pay for their cost, and which ones only burn tokens on the model you use today.
+<p align="center">
+  <a href="study/README.md">Launch study</a> ·
+  <a href="DESIGN.md">Design</a> ·
+  <a href="https://github.com/hector-enriquez/harnessrot/issues">Issues</a>
+</p>
 
-**Status: design stage. The commands below are planned and do not work yet.** See [DESIGN.md](https://github.com/hector-enriquez/harnessrot/blob/main/DESIGN.md).
+> **Status: design stage.** The command-line tool does not work yet, and the launch study has no results yet.
+
+Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot will measure which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
+
+The idea is not tied to one vendor. Any coding agent that reads rules has this problem each time its model changes.
+
+## The idea
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/decay-dark.svg">
+  <img src="assets/decay-light.svg" alt="Illustration, not results. On the old model, tasks solved rise a lot with the rules. On the new model they barely rise. Decay is the help on the old model minus the help on the new model." width="800">
+</picture>
+
+A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
+
+## First study: do popular rule files age?
+
+| | |
+|---|---|
+| **Question** | Do two widely used rule files help Claude Opus 5.6 less than they helped Claude Opus 5.5? |
+| **Rule files** | [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) and [ponytail](https://github.com/DietrichGebert/ponytail) |
+| **Tasks** | 20 real issues from TypeScript repositories, graded with the tests of the pull request that fixed each one |
+| **Results** | None yet. The [protocol](study/README.md) and the way to read the results were written first |
+
+## Agents
+
+| Agent | Status |
+|---|---|
+| Claude Code | First, in design |
+| Codex | Next |
+| Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Open to contributions, one [adapter](adapters/README.md) each |
+
+The first study compares two Claude models because that is the first adapter. Later reports can cover any model jump.
+
+## Planned commands
+
+These do not work yet.
 
 ```bash
 npx harnessrot audit            # free, local, reads your session traces
 npx harnessrot decay --margin 10 --max-budget 5   # needs an API key
 ```
 
-harnessrot is about decay caused by a model change. It is not an instruction-file linter, and it does not track rules that describe code that has since moved.
+## What it is not
+
+- **Not an instruction-file linter.** It measures whether rules help, not how they are written.
+- **Not a check for outdated references.** Rules that describe code that has since moved are a different problem.
+
+## Contributing
+
+The most useful help right now is criticism of the [study protocol](study/README.md). If a task looks unfair, [open an issue](https://github.com/hector-enriquez/harnessrot/issues).
+
+## How this is built
+
+Written by [Héctor Enríquez](https://github.com/hector-enriquez) with Claude Code, and commits say so. The study compares two Claude models, so its protocol states where Claude took part in choosing the tasks.
 
 ## License
 
-MIT
+[MIT](LICENSE)

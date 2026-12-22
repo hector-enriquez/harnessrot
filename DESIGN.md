@@ -1,6 +1,6 @@
 # harnessrot design (v0)
 
-> Your new model outgrew your CLAUDE.md. Find out which rules to cut.
+> Your new model outgrew your agent rules. Find out which ones to cut.
 
 ## Thesis
 
