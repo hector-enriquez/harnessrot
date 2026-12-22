@@ -12,7 +12,7 @@ export const sha = (s) => createHash("sha256").update(s).digest("hex");
 export const CLAUDE = path.join(CACHE, "cli/node_modules/.bin/claude");
 export const cacheOf = (task) => path.join(CACHE, task.id.replace(/\W+/g, "_"));
 
-/** `tasks` are the study; `reserve` replaces a task that the fairness review removes. */
+/** `tasks` are the study; `reserve` holds spare tasks, none at the moment. */
 export async function loadTasks({ reserve = false } = {}) {
   const f = JSON.parse(await readFile(path.join(HERE, "tasks.json"), "utf8"));
   return reserve ? [...f.tasks, ...f.reserve] : f.tasks;

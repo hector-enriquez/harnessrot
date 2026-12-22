@@ -44,7 +44,7 @@ The first version will measure each rule file as a whole. Testing it section by 
 | **Question** | Does a popular rule file that asks for less code still help Claude Opus 5.6, and does it help less than on Claude Opus 5.5? |
 | **Rule file** | [ponytail](https://github.com/DietrichGebert/ponytail) |
 | **Measures** | Tasks solved, lines added and cost, always reported together |
-| **Tasks** | 20 real issues from TypeScript repositories, graded with the tests of the pull request that fixed each one |
+| **Tasks** | 19 real issues from TypeScript repositories, graded with the tests of the pull request that fixed each one |
 | **Results** | None yet. The [protocol](study/README.md) and the way to read the results were written first |
 
 ## Agents

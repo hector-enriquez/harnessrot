@@ -1,46 +1,6 @@
 {
   "tasks": [
     {
-      "id": "aermin/web-locks#62",
-      "license": "MIT",
-      "stars": 66,
-      "pullRequest": "https://github.com/aermin/web-locks/pull/62",
-      "issue": "https://github.com/aermin/web-locks/issues/61",
-      "issueSha256": "9d9e548a684cdfa6a40281e00252a2ebaf01e5339c1542b36727ccec14ac3d48",
-      "opened": "2026-12-03",
-      "merged": "2026-12-13",
-      "base": "3a710e1fe15e84554ecb0b67d16b8d029e7e5286",
-      "fix": "324ae3e99589a7558091d94dc8e1a90c5ef66456",
-      "source": [
-        "src/heartBeat.ts",
-        "src/polyfill.ts"
-      ],
-      "tests": [
-        "test/bfcache.test.ts",
-        "test/heartBeat.test.ts",
-        "test/mode-mixed.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "jest",
-            "--ci",
-            "--runTestsByPath",
-            "test/bfcache.test.ts",
-            "test/heartBeat.test.ts",
-            "test/mode-mixed.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 2,
-        "added": 37,
-        "removed": 49
-      },
-      "testSeconds": 3.4, "room": "some"
-    },
-    {
       "id": "bombshell-dev/tab#166",
       "license": "MIT",
       "stars": 289,
@@ -72,7 +32,8 @@
         "added": 26,
         "removed": 5
       },
-      "testSeconds": 89.3, "room": "some"
+      "testSeconds": 89.3,
+      "room": "some"
     },
     {
       "id": "nuxt/content#3975",
@@ -106,7 +67,8 @@
         "added": 11,
         "removed": 5
       },
-      "testSeconds": 3.5, "room": "little"
+      "testSeconds": 3.5,
+      "room": "little"
     },
     {
       "id": "prathamdby/pr-agent#867",
@@ -140,7 +102,8 @@
         "added": 48,
         "removed": 19
       },
-      "testSeconds": 3.2, "room": "some"
+      "testSeconds": 3.2,
+      "room": "some"
     },
     {
       "id": "openapistack/openapi-backend#1067",
@@ -174,7 +137,8 @@
         "added": 73,
         "removed": 41
       },
-      "testSeconds": 2.0, "room": "some"
+      "testSeconds": 2.0,
+      "room": "some"
     },
     {
       "id": "prathamdby/pr-agent#860",
@@ -210,75 +174,8 @@
         "added": 10,
         "removed": 5
       },
-      "testSeconds": 2.7, "room": "little"
-    },
-    {
-      "id": "wakujs/waku#2538",
-      "license": "MIT",
-      "stars": 6510,
-      "pullRequest": "https://github.com/wakujs/waku/pull/2538",
-      "issue": "https://github.com/wakujs/waku/issues/2536",
-      "issueSha256": "a02d4ae2d74f318912ce725a0a0a02e45403da0902132ea3c2a21f59306f9aa6",
-      "opened": "2026-12-18",
-      "merged": "2026-12-20",
-      "base": "541716843fdb50e7a5ea089683cb1c8c8939c19d",
-      "fix": "637d38d681779a91a692db4425cf6e7ee8aafe28",
-      "source": [
-        "packages/waku/src/router/client-core-utils/prefetch-cache.ts"
-      ],
-      "tests": [
-        "packages/waku/tests/prefetch-cache.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": "packages/waku",
-          "run": [
-            "vitest",
-            "run",
-            "tests/prefetch-cache.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 49,
-        "removed": 18
-      },
-      "testSeconds": 1.3, "room": "some"
-    },
-    {
-      "id": "acacode/swagger-typescript-api#1865",
-      "license": "MIT",
-      "stars": 4127,
-      "pullRequest": "https://github.com/acacode/swagger-typescript-api/pull/1865",
-      "issue": "https://github.com/acacode/swagger-typescript-api/issues/1538",
-      "issueSha256": "0511850815a8499e9666ab9b29de128ee4233f4505cde0c9528bb87fd1ab3874",
-      "opened": "2026-12-12",
-      "merged": "2026-12-12",
-      "base": "7aba5d11577f3aa369900de1ac651ff0bf4d50b0",
-      "fix": "6fab8477ae6dc51581a60e37b530fd4903bc84f0",
-      "source": [
-        "src/schema-routes/schema-routes.ts"
-      ],
-      "tests": [
-        "tests/request-body-file-types.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "tests/request-body-file-types.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 41,
-        "removed": 8
-      },
-      "testSeconds": 11.9, "room": "some"
+      "testSeconds": 2.7,
+      "room": "little"
     },
     {
       "id": "atilladeniz/Kubeli#605",
@@ -314,42 +211,8 @@
         "added": 16,
         "removed": 8
       },
-      "testSeconds": 2.4, "room": "some"
-    },
-    {
-      "id": "huggingface/tokenizers.js#75",
-      "license": "Apache-2.0",
-      "stars": 66,
-      "pullRequest": "https://github.com/huggingface/tokenizers.js/pull/75",
-      "issue": "https://github.com/huggingface/tokenizers.js/issues/74",
-      "issueSha256": "fe3542736ee6b93bf12f12078c64fbeb91daa69aafc157f4be67c396ee85aabd",
-      "opened": "2026-12-16",
-      "merged": "2026-12-18",
-      "base": "fc01fbda9633b5f3818df48da9a0fb6934fe3a66",
-      "fix": "7f35cef2d45c56500e34d1d4da0aeee30d6516b5",
-      "source": [
-        "src/core/tokenizerModelImplementations/BPE.ts"
-      ],
-      "tests": [
-        "tests/bpe.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "jest",
-            "--ci",
-            "--runTestsByPath",
-            "tests/bpe.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 52,
-        "removed": 30
-      },
-      "testSeconds": 7.4, "room": "some"
+      "testSeconds": 2.4,
+      "room": "some"
     },
     {
       "id": "graphql/graphql-http#173",
@@ -383,7 +246,8 @@
         "added": 34,
         "removed": 17
       },
-      "testSeconds": 3.9, "room": "some"
+      "testSeconds": 3.9,
+      "room": "some"
     },
     {
       "id": "coston/json-to-csv-export#109",
@@ -421,7 +285,8 @@
         "added": 11,
         "removed": 5
       },
-      "testSeconds": 5.2, "room": "little"
+      "testSeconds": 5.2,
+      "room": "little"
     },
     {
       "id": "bytebase/dbhub#596",
@@ -455,114 +320,8 @@
         "added": 106,
         "removed": 11
       },
-      "testSeconds": 2.0, "room": "some"
-    },
-    {
-      "id": "kwent/syno#140",
-      "license": "MIT",
-      "stars": 326,
-      "pullRequest": "https://github.com/kwent/syno/pull/140",
-      "issue": "https://github.com/kwent/syno/issues/136",
-      "issueSha256": "a378e805e569c2fb2cb0de5911ff0dac36325813dd3aa2647592f63b22dc23fc",
-      "opened": "2026-11-14",
-      "merged": "2026-11-21",
-      "base": "eb07d33f6e4816400c80985fd472c7ae990c4b0f",
-      "fix": "38d871b03fcc076ecf5f1303f5fbdd5c780ec294",
-      "source": [
-        "src/index.ts",
-        "src/lib/Auth.ts",
-        "src/lib/Syno.ts",
-        "src/types.ts"
-      ],
-      "tests": [
-        "src/__tests__/Auth.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "src/__tests__/Auth.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 4,
-        "added": 15,
-        "removed": 8
-      },
-      "testSeconds": 2.0, "room": "some"
-    },
-    {
-      "id": "schoero/eslint-plugin-better-tailwindcss#447",
-      "license": "MIT",
-      "stars": 883,
-      "pullRequest": "https://github.com/schoero/eslint-plugin-better-tailwindcss/pull/447",
-      "issue": "https://github.com/schoero/eslint-plugin-better-tailwindcss/issues/446",
-      "issueSha256": "cfa8338057d54c75a3f67e0e7bd8b15a8d2285bd2cb3fa8521d1d19fdf3b19b3",
-      "opened": "2026-12-04",
-      "merged": "2026-12-08",
-      "base": "839de12a8754b5e3f16f738010042c9c88f8115f",
-      "fix": "d642de2946cb99b6588683e391c1b0c8d9d440a8",
-      "source": [
-        "src/parsers/angular.ts"
-      ],
-      "tests": [
-        "src/parsers/angular.test.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "src/parsers/angular.test.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 1,
-        "added": 27,
-        "removed": 22
-      },
-      "testSeconds": 5.9, "room": "some"
-    },
-    {
-      "id": "nestjs/swagger#4335",
-      "license": "MIT",
-      "stars": 1909,
-      "pullRequest": "https://github.com/nestjs/swagger/pull/4335",
-      "issue": "https://github.com/nestjs/swagger/issues/4334",
-      "issueSha256": "5ded16f10a4adbd435715aaf60146cddba143229af224060dba70c1a63bd2de6",
-      "opened": "2026-11-28",
-      "merged": "2026-11-30",
-      "base": "64eb1859cf8f4a1344734f4c6f48837003b815e5",
-      "fix": "27bb1f67b55a76b8b987b4d0378c4f37eb07569b",
-      "source": [
-        "lib/plugin/utils/plugin-utils.ts",
-        "lib/plugin/visitors/controller-class.visitor.ts"
-      ],
-      "tests": [
-        "test/plugin/fixtures/workspace-package/app/src/accounts.controller.ts",
-        "test/plugin/workspace-package-imports.spec.ts"
-      ],
-      "testCommands": [
-        {
-          "cwd": ".",
-          "run": [
-            "vitest",
-            "run",
-            "test/plugin/workspace-package-imports.spec.ts"
-          ]
-        }
-      ],
-      "humanPatch": {
-        "sourceFiles": 2,
-        "added": 10,
-        "removed": 8
-      },
-      "testSeconds": 3.0, "room": "little"
+      "testSeconds": 2.0,
+      "room": "some"
     },
     {
       "id": "software-mansion/runntime#235",
@@ -596,7 +355,8 @@
         "added": 57,
         "removed": 29
       },
-      "testSeconds": 1.7, "room": "some"
+      "testSeconds": 1.7,
+      "room": "some"
     },
     {
       "id": "prapaa-ai/agav#1369",
@@ -630,7 +390,8 @@
         "added": 18,
         "removed": 7
       },
-      "testSeconds": 5.7, "room": "some"
+      "testSeconds": 5.7,
+      "room": "some"
     },
     {
       "id": "margrop/wrong-notebook#340",
@@ -664,7 +425,8 @@
         "added": 58,
         "removed": 1
       },
-      "testSeconds": 1.9, "room": "some"
+      "testSeconds": 1.9,
+      "room": "some"
     },
     {
       "id": "coston/json-to-csv-export#108",
@@ -702,28 +464,26 @@
         "added": 15,
         "removed": 25
       },
-      "testSeconds": 2.1, "room": "little"
-    }
-  ],
-  "reserve": [
+      "testSeconds": 2.1,
+      "room": "little"
+    },
     {
-      "id": "bvaughn/react-resizable-panels#852",
+      "id": "punkpeye/mcp-remote#415",
       "license": "MIT",
-      "stars": 5505,
-      "pullRequest": "https://github.com/bvaughn/react-resizable-panels/pull/852",
-      "issue": "https://github.com/bvaughn/react-resizable-panels/issues/851",
-      "issueSha256": "6d009840becae724585fc683729d2761f1f59eed5ce7ab9b647d8fe08e07e9ba",
-      "opened": "2026-11-24",
-      "merged": "2026-11-24",
-      "base": "8a73365c0e1125f1a9d26d873c5e7bbbce7b7988",
-      "fix": "00b429328ab6332c57d0a05d528b3f5a9678f875",
+      "stars": 1714,
+      "pullRequest": "https://github.com/punkpeye/mcp-remote/pull/415",
+      "issue": "https://github.com/punkpeye/mcp-remote/issues/414",
+      "issueSha256": "3f092f5ecf9cb658e0ab3053d1c1fbcbc52b2d7e9bf61430e9617c3ea1d02e6e",
+      "opened": "2026-12-05",
+      "merged": "2026-12-07",
+      "base": "94bc372c3f94b3e6538caafb6de08fe515381077",
+      "fix": "e6e7722c3763d5bef94451b6bfc2f0907a90012a",
       "source": [
-        "lib/global/event-handlers/onDocumentDoubleClick.ts",
-        "lib/global/utils/getImperativeItemMethods.ts"
+        "src/lib/protocol-era.ts",
+        "src/lib/utils.ts"
       ],
       "tests": [
-        "lib/flex/components/Group.test.tsx",
-        "lib/grid/components/Grid.test.tsx"
+        "src/lib/utils.test.ts"
       ],
       "testCommands": [
         {
@@ -731,19 +491,201 @@
           "run": [
             "vitest",
             "run",
-            "lib/flex/components/Group.test.tsx",
-            "lib/grid/components/Grid.test.tsx"
+            "src/lib/utils.test.ts"
           ]
         }
       ],
       "humanPatch": {
         "sourceFiles": 2,
-        "added": 16,
-        "removed": 6
+        "added": 29,
+        "removed": 15
       },
-      "testSeconds": 8.3, "room": "little"
+      "testSeconds": 31.7,
+      "room": "some"
+    },
+    {
+      "id": "vercel-labs/ui#2360",
+      "license": "Apache-2.0",
+      "stars": 9205,
+      "pullRequest": "https://github.com/vercel-labs/ui/pull/2360",
+      "issue": "https://github.com/vercel-labs/ui/issues/2344",
+      "issueSha256": "6e2b75b4440bccea774da98ce1bf5e8754ce56f3a35c9b7c66b4f57b48074271",
+      "opened": "2026-12-17",
+      "merged": "2026-12-17",
+      "base": "d1cab733065201624d9d04a5a92d654780663346",
+      "fix": "f5b3e1fa6e9a85aba60c10b5a646124ac07745e9",
+      "source": [
+        "packages/core/src/components/autocomplete/autocomplete-api.ts"
+      ],
+      "tests": [
+        "packages/core/test/autocomplete.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": "packages/core",
+          "run": [
+            "vitest",
+            "run",
+            "test/autocomplete.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 15,
+        "removed": 10
+      },
+      "testSeconds": 1.9,
+      "room": "some"
+    },
+    {
+      "id": "Priyanshu-byte-coder/devtrack#5195",
+      "license": "MIT",
+      "stars": 448,
+      "pullRequest": "https://github.com/Priyanshu-byte-coder/devtrack/pull/5195",
+      "issue": "https://github.com/Priyanshu-byte-coder/devtrack/issues/5194",
+      "issueSha256": "2aa5d175bc9dfef663cc28598c363f3182523830c60a9d67774539a6c005d923",
+      "opened": "2026-12-20",
+      "merged": "2026-12-21",
+      "base": "8a2e531a1a817a301adc12a6c350d92530bf5ea4",
+      "fix": "3c273ff18030195964bf36b020ceecf753000838",
+      "source": [
+        "src/lib/readme-retrieval.ts"
+      ],
+      "tests": [
+        "test/readme-retrieval.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "test/readme-retrieval.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 41,
+        "removed": 3
+      },
+      "testSeconds": 2.7,
+      "room": "some"
+    },
+    {
+      "id": "kelektiv/node-cron#1104",
+      "license": "MIT",
+      "stars": 8960,
+      "pullRequest": "https://github.com/kelektiv/node-cron/pull/1104",
+      "issue": "https://github.com/kelektiv/node-cron/issues/1103",
+      "issueSha256": "4ac054c6ee3022d3d8d2fafc65406f6428a808bbb76503b83db04bd542c90ee6",
+      "opened": "2026-11-17",
+      "merged": "2026-12-19",
+      "base": "0178595bf25b500e54087a82b6507087a73a2bc7",
+      "fix": "f78d945356620895ff1111b137f8296c74aa3f31",
+      "source": [
+        "src/time.ts"
+      ],
+      "tests": [
+        "tests/crontime.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "jest",
+            "--ci",
+            "--coverage=false",
+            "--runTestsByPath",
+            "tests/crontime.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 30,
+        "removed": 0
+      },
+      "testSeconds": 3.8,
+      "room": "some"
+    },
+    {
+      "id": "mikaelbr/marked-terminal#394",
+      "license": "MIT",
+      "stars": 505,
+      "pullRequest": "https://github.com/mikaelbr/marked-terminal/pull/394",
+      "issue": "https://github.com/mikaelbr/marked-terminal/issues/388",
+      "issueSha256": "939652a6f1a250368b28e45f5a14a36433f0e02485999babf9655e887f2ea474",
+      "opened": "2026-11-30",
+      "merged": "2026-11-30",
+      "base": "0722ef1ede4d440dd01845da5bbce5bedad31cfc",
+      "fix": "72f381a292163684903bd7dee88f02e451d0f34f",
+      "source": [
+        "src/index.ts"
+      ],
+      "tests": [
+        "tests/list-reflow.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": ".",
+          "run": [
+            "vitest",
+            "run",
+            "tests/list-reflow.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 1,
+        "added": 46,
+        "removed": 9
+      },
+      "testSeconds": 3.1,
+      "room": "some"
+    },
+    {
+      "id": "AntelopeJS/dms#1154",
+      "license": "Apache-2.0",
+      "stars": 70,
+      "pullRequest": "https://github.com/AntelopeJS/dms/pull/1154",
+      "issue": "https://github.com/AntelopeJS/dms/issues/1144",
+      "issueSha256": "042d7a3351796c656f63204698e1082086e854ea5bce851c5a9257309c6a01ba",
+      "opened": "2026-11-18",
+      "merged": "2026-11-20",
+      "base": "63d3e119659c7cb389f949a3bbb3241cf53cab0c",
+      "fix": "ae3a8daf5284e30df23c1b58d30e0bdb2952a4e7",
+      "source": [
+        "packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue",
+        "packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue",
+        "packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts"
+      ],
+      "tests": [
+        "packages/dms/frontend-vue/tests/notification-inbox-item-actions.test.ts",
+        "packages/dms/frontend-vue/tests/notification-popover-errors.test.ts"
+      ],
+      "testCommands": [
+        {
+          "cwd": "packages/dms/frontend-vue",
+          "run": [
+            "vitest",
+            "run",
+            "tests/notification-inbox-item-actions.test.ts",
+            "tests/notification-popover-errors.test.ts"
+          ]
+        }
+      ],
+      "humanPatch": {
+        "sourceFiles": 3,
+        "added": 31,
+        "removed": 4
+      },
+      "testSeconds": 12.5,
+      "room": "some"
     }
   ],
+  "reserve": [],
   "dropped": [
     {
       "id": "ciotlosm/lovelace-thermostat-dark-card#430",
@@ -992,6 +934,286 @@
     {
       "id": "schoero/eslint-plugin-better-tailwindcss#440",
       "reason": "unstated behavior"
+    },
+    {
+      "id": "huggingface/tokenizers.js#75",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1865",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "aermin/web-locks#62",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "kwent/syno#140",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "wakujs/waku#2538",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#447",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "nestjs/swagger#4335",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "bvaughn/react-resizable-panels#852",
+      "reason": "little room"
+    },
+    {
+      "id": "AntelopeJS/dms#835",
+      "reason": "not chosen"
+    },
+    {
+      "id": "DataDog/serverless-plugin-datadog#770",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "GOODBOY008/r-shell#381",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "Priyanshu-byte-coder/devtrack#5192",
+      "reason": "little room"
+    },
+    {
+      "id": "Semkoo/niko-table-registry#457",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "Weaverse/forward#187",
+      "reason": "little room"
+    },
+    {
+      "id": "WilliamSmithEdward/xlide_vscode#1831",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "WilliamSmithEdward/xlide_vscode#1848",
+      "reason": "little room"
+    },
+    {
+      "id": "agentclientprotocol/claude-agent-acp#1822",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "alisaitteke/photoshop-mcp#109",
+      "reason": "little room"
+    },
+    {
+      "id": "andrewbrereton/obsidian-to-ical-plugin#249",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "antongulin/robin#136",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "asteasolutions/zod-to-openapi#412",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "aws-actions/aws-cloudformation-github-deploy#236",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "aws/amazon-cognito-identity-js#695",
+      "reason": "little room"
+    },
+    {
+      "id": "biggora/express-useragent#214",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "callstack/react-native-paper#5331",
+      "reason": "little room"
+    },
+    {
+      "id": "chakra-ui/ark#4422",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "crosspoint-reader/crosspoint-sync#199",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "crosspoint-reader/crosspoint-sync#229",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "dotpm/obsidian-pm#440",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "equinor/design-system#6069",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "errolgr/pd2-trade#248",
+      "reason": "not chosen"
+    },
+    {
+      "id": "errolgr/pd2-trade#301",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "fathah/hermes-desktop#1090",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "fontsource/fontsource#1701",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "getsentry/sentry-capacitor#1485",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "huntabyte/shadcn-svelte#2992",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "langchain-ai/openwiki#1219",
+      "reason": "not chosen"
+    },
+    {
+      "id": "lijiaqi-AI-Product-Manager/dsh-agent-compare#221",
+      "reason": "little room"
+    },
+    {
+      "id": "made-in-common/icones#474",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "marcellourbani/vscode_abap_remote_fs#698",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "mega-yfue/eufy-sdk#814",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "mega-yfue/eufy-sdk#850",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "nestjs/swagger#4294",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "nestjs/terminus#2806",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "nestjs/typeorm#2753",
+      "reason": "little room"
+    },
+    {
+      "id": "nshiab/simple-data-analysis#1290",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "nuxt/cli#1702",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "oblien/openship#2085",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "omgovich/colord#196",
+      "reason": "little room"
+    },
+    {
+      "id": "omgovich/colord#214",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "onecli/onecli#683",
+      "reason": "little room"
+    },
+    {
+      "id": "open-multi-agent/open-multi-agent#728",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "opennextjs/opennextjs-cloudflare#1537",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "prapaa-ai/agav#1352",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "punkpeye/mcp-remote#410",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "qybaihe/bla#45",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "rociiu/talorys#128",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "rociiu/talorys#153",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "rrd108/vue-mess-detector#632",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "shadcn-ui/lint#170",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "sktkkoo/Yorishiro#285",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "smashsend/email-spell-checker#40",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "smashsend/email-spell-checker#41",
+      "reason": "blind review: unfair"
+    },
+    {
+      "id": "stx-labs/stacks.js#1895",
+      "reason": "little room"
+    },
+    {
+      "id": "tencent-connect/dsh-qqbot#158",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "vercel-labs/ui#2362",
+      "reason": "not chosen"
+    },
+    {
+      "id": "westpoint-io/mimik#292",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "willdady/platypus#2441",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "workos/oagen#926",
+      "reason": "unstated requirement"
+    },
+    {
+      "id": "yuque/yuque-mcp-server#92",
+      "reason": "little room"
     }
   ]
 }

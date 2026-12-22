@@ -1,0 +1,119 @@
+{
+  "reviewer": "Gemini Neon at high effort",
+  "date": "2026-12-22",
+  "how": "Run by hand in a chat, as reported by the maintainer, with the same file as blind-3.",
+  "verdicts": [
+    {
+      "id": "punkpeye/mcp-remote#415",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "The failing test checks only that cancelling a pass-through 2026-07-28 request aborts its requestSignal instead of forwarding notifications/cancelled, which is the exact behavior specified in the issue."
+    },
+    {
+      "id": "smashsend/email-spell-checker#41",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 85,
+      "reason": "The failing tests check only that mail.* is no longer suggested for jorge@mask.io and similar lookalike domains, which directly follows from removing mail from the default suggested domain list."
+    },
+    {
+      "id": "vercel-labs/ui#2360",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "The failing test checks only that a controlled autocomplete with submitOnSelect passes the chosen suggestion to onSubmit on press and Enter, matching the issue description."
+    },
+    {
+      "id": "Priyanshu-byte-coder/devtrack#5195",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "The failing tests verify one-line HTML heading splitting (tag stripping and entity decoding) and ranked README excerpt retrieval, all of which are explicitly specified in the issue."
+    },
+    {
+      "id": "asteasolutions/zod-to-openapi#412",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 85,
+      "reason": "The failing tests check that z.xor emits oneOf and preserves exclusive-OR semantics when combined with z.union and .nullable(), which follows directly from OpenAPI 3.1 oneOf semantics and existing library conventions."
+    },
+    {
+      "id": "oblien/openship#2085",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 90,
+      "reason": "The failing tests bypass backup creation, assert serviceId becomes null, and only distinguish deleted services via objectKeyPrefix, which would fail reasonable fixes that persist service identity at run creation or read it from manifests."
+    },
+    {
+      "id": "kelektiv/node-cron#1104",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 85,
+      "reason": "The failing tests check only that getNextDateFrom returns the mathematically correct next firing timestamp in America/Scoresbysund and Pacific/Apia without regressing before the start date due to zone offset changes."
+    },
+    {
+      "id": "getsentry/sentry-capacitor#1485",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "The failing tests check only that FilterNativeOptions forwards the two explicitly named Android NDK app-hang options on Android, following the existing iOS option-bridging pattern cited in the issue."
+    },
+    {
+      "id": "rociiu/talorys#128",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "The failing tests require an unspecified privacy-safe console.error call with the exact label \"Web search request failed\", exact keys { provider, reason }, and four exact reason strings (\"network_or_request_error\", \"unsupported_redirect_option\", \"unexpected_error\", \"timeout\")."
+    },
+    {
+      "id": "agentclientprotocol/claude-agent-acp#1822",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 80,
+      "reason": "The failing tests check only that session/list in v1 and v2 reports the requested cwd when a cwd parameter is provided while keeping existing filtering of sessions without a cwd, directly matching the issue."
+    },
+    {
+      "id": "rrd108/vue-mess-detector#632",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 90,
+      "reason": "The failing test should report property assignments, compound assignments and increments requires new side-effect detection for obj.x = 1, foo.value += 1, and foo.value++ that failed before the fix and was never requested by this false-positive bug report."
+    },
+    {
+      "id": "mikaelbr/marked-terminal#394",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 85,
+      "reason": "The failing tests verify honoring ordered list start numbers (including 0 and widest-number alignment) and putting blocks after tight list item text on a new line, directly matching the two bugs and examples in the issue."
+    },
+    {
+      "id": "dotpm/obsidian-pm#440",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 95,
+      "reason": "The failing tests require an exact name 1.md collision-numbering scheme, unarchive collision handling not mentioned in the issue, and renumbering weekly-review 1.md to weekly-review 4.md instead of weekly-review 1 1.md or the suffix/overwrite options suggested in the issue."
+    },
+    {
+      "id": "nestjs/terminus#2806",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 95,
+      "reason": "The failing test should reject a threshold of %p requires rejecting 2 ** 40 with the exact unspecified error message 'Degraded threshold must be between 0 and 4294967295 milliseconds'."
+    },
+    {
+      "id": "huntabyte/shadcn-svelte#2992",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 85,
+      "reason": "The failing tests require the logged utils path to include .ts or .js extensions (src/helpers/cn.ts and src/helpers/cn.js when typescript: false), whereas the issue and existing messages report extensionless paths like src/lib/utils and ui/button."
+    },
+    {
+      "id": "AntelopeJS/dms#1154",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 95,
+      "reason": "The failing tests check only that both specified components render <time datetime=\"...\"> with a title containing the formatted year, directly matching the issue's instructions."
+    }
+  ]
+}

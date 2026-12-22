@@ -15,11 +15,11 @@
 |---|---|
 | Models | `claude-opus-5-6` and `claude-opus-5-5`, both at `high` effort |
 | Rules | none, or ponytail's `AGENTS.md` as the project's `CLAUDE.md`. This is the plain rule file, not the plugin |
-| Tasks | 20 real issues from TypeScript repositories, each with the pull request that fixed it, in [tasks.json](tasks.json). The agent gets the issue, never the pull request |
-| Repeats | 3 per cell, 240 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
-| Optional | `claude-opus-4-6`, 120 more runs, decided by [money alone](#optional-opus-46) |
+| Tasks | 19 real issues from TypeScript repositories, each with the pull request that fixed it, in [tasks.json](tasks.json). The agent gets the issue, never the pull request |
+| Repeats | 3 per cell, 228 runs in total, if the budget allows it (see [Pilot](#pilot-and-budget)) |
+| Optional | `claude-opus-4-6`, 114 more runs, decided by [money alone](#optional-opus-46) |
 
-**The 240 runs are the complete study.** Both models run mixed together in a random order, so that a slow or changed API on one day does not look like a difference between them.
+**The 228 runs are the complete study.** Both models run mixed together in a random order, so that a slow or changed API on one day does not look like a difference between them.
 
 The rule file is pinned by commit and sha256 in [config.json](config.json). It is downloaded at run time, not copied here.
 
@@ -27,7 +27,7 @@ The rule file is pinned by commit and sha256 in [config.json](config.json). It i
 
 ## Isolation
 
-- **The repository's own agent files are removed in every arm**: `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/` and similar. 11 of the 20 tasks ship some. Otherwise the arm without rules would have rules. `prepare.mjs` records what it removed from each one. None of them held a command that the tests need.
+- **The repository's own agent files are removed in every arm**: `CLAUDE.md`, `AGENTS.md`, `.claude/`, `.cursor/` and similar. 10 of the 19 tasks ship some. Otherwise the arm without rules would have rules. `prepare.mjs` records what it removed from each one. None of them held a command that the tests need.
 - **No history.** The workspace is a plain copy of the base commit in a new git repository with one commit and no remote. The fix is never in it.
 - **No network and no web tools.** The home folder, which holds the fix and the graded tests, cannot be read. Neither can the shared temporary folders, where other runs live. `smoke.mjs` checks this with planted files, through the shell and through the Read tool.
 - **One pinned Claude Code**, installed for the study. An older version did not know the new model and gave it a quarter of the output limit.
@@ -77,7 +77,7 @@ The pilot runs one small, one medium and one large task (16, 51 and 117 changed 
 
 ### Optional: Opus 4.6
 
-It runs only if the main study is complete and its 120 runs fit in 90% of the credit left. `run.mjs extension` checks this and refuses otherwise. The estimate is what each run of the main study really cost, times how much dearer Opus 4.6 was in the pilot. **No result of the main study enters this decision**, and the report will say whether it ran.
+It runs only if the main study is complete and its 114 runs fit in 90% of the credit left. `run.mjs extension` checks this and refuses otherwise. The estimate is what each run of the main study really cost, times how much dearer Opus 4.6 was in the pilot. **No result of the main study enters this decision**, and the report will say whether it ran.
 
 Its list price is $5 per million input tokens and $25 per million output tokens, against $4 and $20 for the other two, and its cache reads cost $0.50 against $0.20 (checked on 2026-12-22).
 
@@ -86,13 +86,13 @@ Its list price is $5 per million input tokens and $25 per million output tokens,
 ### Limits per run and size of the study
 
 - Limits per run: $2.50, 40 turns and 20 minutes. If a limit cuts a pilot run, that limit is raised before the full study.
-- With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: 3 repeats (240 runs) or 2 repeats (160). If neither fits, the protocol changes before any run that counts.
+- With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: 3 repeats (228 runs) or 2 repeats (152). If neither fits, the protocol changes before any run that counts.
 
 ## Limits, stated in advance
 
-- **Only large effects are visible.** In simulations with 3 repeats and a 90% pass rate, the full loss of a rule that cut 30% of the lines was detected 97% of the time, 20% was detected 67% of the time and 10% only 15%. At a 60% pass rate, a 30% cut was detected 82% of the time and a 20% cut 43%. These numbers assume a spread between runs that has not been measured yet.
+- **Only large effects are visible.** In simulations with 20 tasks, 3 repeats and a 90% pass rate, the full loss of a rule that cut 30% of the lines was detected 97% of the time, 20% was detected 67% of the time and 10% only 15%. At a 60% pass rate, a 30% cut was detected 82% of the time and a 20% cut 43%. These numbers assume a spread between runs that has not been measured yet.
 - **It compares each model as Claude Code ships it.** Claude Code 2.1.355 writes a slightly different system prompt for each one. For example, only Opus 5.5 is told to confirm actions that are hard to reverse. A difference between models can come from that text and not only from the weights.
-- 20 tasks can never show that rules are safe to remove at a 10-point margin.
+- 19 tasks can never show that rules are safe to remove at a 10-point margin.
 - The tasks favor small fixes with precise issues in TypeScript. See also [Room for the rules to matter](#room-for-the-rules-to-matter).
 - Two repositories have two tasks each, and the bootstrap treats all tasks as independent. The intervals may be slightly too narrow.
 - Some tests of these projects fail inside the sandbox before any change, and one `pr-agent` test fails because its `AGENTS.md` was removed. This is the same in every arm, and none of them is graded.
@@ -107,26 +107,32 @@ Ponytail asks to skip features nobody requested, reuse what exists, fix the shar
 - **`little`**: the issue already says which edit to make, and the human patch adds 16 source lines or fewer.
 - **`some`**: everything else.
 
-5 of the 20 tasks have little room (`json-to-csv-export#108` is one of them), and so does the reserve. They stay, because easy and precise issues are also real work, but they pull any line effect toward zero. The line result is also reported on the `some` tasks alone, as a secondary result.
+4 of the 19 tasks have little room (`json-to-csv-export#108` is one of them). They stay, because easy and precise issues are also real work, but they pull any line effect toward zero. The line result is also reported on the `some` tasks alone, as a secondary result.
 
-**The 8 tasks that the first outside review called unfair are all labeled `some`.** Dropping them without replacements would leave 7 tasks with room out of 12. So every replacement must have `some` room, on top of the criteria below.
+**Every replacement must have `some` room**, on top of the criteria below. The first outside review called 8 tasks unfair, all of them labeled `some`, and dropping tasks like those without replacements would leave too few where the rules can matter. All 6 replacements have it, so 15 of the 19 tasks do.
 
 The labels were set by Claude Opus 5.6 from the issue and the human patch. They are a judgment, not a measurement.
 
-## How the 20 tasks were chosen
+## How the 19 tasks were chosen
 
-| Step | Left |
-|---|---|
-| Repositories that meet the criteria and have at least 20 merged pull requests | 10,724 |
-| Random sample of those searched for merged pull requests linked to an issue | 1,940 |
-| Pull requests that pass on dates, author, size and files | 3,974 |
-| Read in detail, at most 6 per repository | 2,255 |
-| Left after checking the issue, the diff and signs of AI authorship | 505 |
-| Installed and tested | 200 |
-| Tests fail before the fix and pass after it, three times in a row | 83 |
-| Fair | 21 |
+There were two searches with the same criteria: one for the first 21 tasks, and one for replacements after the blind reviews.
 
-The first 20 to finish validation are the tasks. The last one is a reserve. The 62 dropped ones are listed with a reason, which is about their use as a task and not about the quality of the pull request.
+| Step | First search | Second search |
+|---|---|---|
+| Repositories that meet the criteria and have at least 20 merged pull requests | 10,724 | the same list |
+| Random sample of those searched for merged pull requests linked to an issue | 1,940 | 1,820 others |
+| Pull requests that pass on dates, author, size and files | 3,974 | 3,196 |
+| Read in detail, at most 6 per repository | 2,255 | 1,486 |
+| Left after checking the issue, the diff and signs of AI authorship | 505 | 374 |
+| Installed and tested | 200 | 204, of which 25 were left from the first search |
+| Tests fail before the fix and pass after it, three times in a row | 83 | 68 |
+| Fair in our own review | 21 | 11, counting only those with `some` room |
+| Called fair by both blind reviewers | 14 | 6 |
+| **In the study** | **13** | **6** |
+
+**The study has 19 tasks and not 20.** The rule, written before the reviews, is that an unfair task is replaced, or dropped if no replacement is found. 7 of the first 20 were called unfair and 6 replacements passed. The reserve also passed, but it has little room, so it could not be used.
+
+The 132 dropped candidates are in [tasks.json](tasks.json) with a reason, which is about their use as a task and not about the quality of the pull request. The reasons from the second search are less detailed: `unstated requirement` means that our review found that the tests ask for something the issue does not say, and `not chosen` means that the exact reason was not written down.
 
 Filters added while searching, beyond the criteria above:
 
@@ -134,9 +140,22 @@ Filters added while searching, beyond the criteria above:
 - It does not change `package.json`, and its tests run with Vitest or Jest from a lockfile, with install scripts disabled. Projects that need a build step or Docker first mostly fell out.
 - Partway through, an automatic check began to skip pull requests whose tests use a name that the fix introduces and the issue does not mention.
 
-Known bias: this favors small fixes with precise issues. The human patches change 15 to 117 source lines, with a median of 49.
+Known bias: this favors small fixes with precise issues. The human patches change 15 to 117 source lines, with a median of 40.
 
-**The fairness review was done by Claude Opus 5.6, one of the two models in the study.** It read the issue, the fix and the tests of each candidate. No model had run on any of them. A person has not checked its decisions yet. If you disagree with one, open an issue.
+**The first fairness review was done by Claude Opus 5.6, one of the two models in the study.** It read the issue, the fix and the tests of each candidate. No model had run on any of them. A person has not checked its decisions yet. If you disagree with one, open an issue.
+
+### Blind reviews
+
+Models of other families then judged the tasks without knowing our decisions. Each file mixed the tasks with candidates we had already dropped, to see if the reviewers would notice an unfair one. **One `UNFAIR` from either reviewer removes a task.**
+
+| Reviewer | Tasks called fair | Already dropped ones called unfair |
+|---|---|---|
+| [GPT-6.3 Astra](reviews/blind-1.json) | 17 of 21 | 8 of 10 |
+| [GPT-6 Luna](reviews/blind-2.json) | 14 of 21 | 7 of 10 |
+| [GPT-6.3 Astra, replacements](reviews/blind-3.json) | 7 of 11 | 4 of 5 |
+| [Gemini Neon, replacements](reviews/blind-4.json) | 9 of 11 | 4 of 5 |
+
+In the second round both reviewers called the same dropped candidate fair, `zod-to-openapi#412`. It stays out: a dropped candidate does not come back because a review went well for it. The reviewers were run by hand in chats, and their names are as reported by the maintainer.
 
 Each task is pinned by commit, and the issue text by its SHA-256. No third-party code is copied here.
 
@@ -144,7 +163,7 @@ Each task is pinned by commit, and the issue text by its SHA-256. No third-party
 
 - **Repository:** public, mostly TypeScript, not a fork or archived, 50 to 20,000 stars, with an MIT, Apache-2.0, BSD or ISC license.
 - **Date:** the pull request was opened and merged between 2026-11-01 and 2026-12-21. The published training data cutoff of Claude Opus 5.6 is October 2026. An older fix could be in the training data of the new model and not the old one, which would look like decay.
-- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for. It applies to the pull request, which is the human patch, and not to the issue: at least three issues say that AI helped to write them.
+- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for. It applies to the pull request, which is the human patch, and not to the issue: some issues may have been written with AI help, and at least one says so.
 - **Size:** 1 to 10 source files and 15 to 400 changed source lines, plus at least one changed test file.
 - **Problem statement:** it closes an issue that explains the problem. The agent gets the issue text, never the pull request.
 - **Tests:** they run offline in under two minutes, fail before the fix and pass after it, three times in a row.
@@ -182,7 +201,8 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 3. **Real pull requests** replaced them, chosen with the criteria above.
 4. **After an outside review:** lines added became a co-primary result next to the pass rate, instead of the only one; the readings table was written; the repositories' own agent files are removed; capped runs are told apart from failed tests; and the per-run limit went from $0.50 to $2.50, because the old one could have cut most runs and counted them as failures.
 5. **While testing the new runner, without any model:** the agent could read the shared temporary folder, so each run now has its own.
-6. **First outside fairness review, not blind.** A model of another family judged the 21 tasks plus 10 dropped ones, but it had also been given our notes on each task. It called 8 of the 21 unfair and 1 of the 10 dropped ones fair. No task has changed yet because of it.
+6. **First outside fairness review, not blind.** A model of another family judged the 21 tasks plus 10 dropped ones, but it had also been given our notes on each task. It called 8 of the 21 unfair and 1 of the 10 dropped ones fair. No task changed because of it.
 7. **One rule file instead of two.** The question became whether ponytail still helps on Opus 5.6, with Opus 5.5 as the comparison. The earlier plan tested two rule files and kept andrej-karpathy-skills if only one fitted. Opus 4.6 was added as an optional extra, the `room` labels were written, and cost and turns moved next to the main results.
+8. **Blind fairness reviews.** Two models of another family judged the 21 tasks plus 10 dropped ones without our notes. Either of them could remove a task, and together they removed 7. A second search gave 11 candidates with `some` room, and a second blind round, with one reviewer changed, passed 6. The study went from 20 tasks to 19, and from 240 runs to 228.
 
-Still to do before the pilot: a human review of whether each task is fair, and a blind one by a model of another family ([blind-review.mjs](blind-review.mjs)). A task that either of them calls unfair is replaced, or dropped if no replacement is found, before any run. This rule was written before seeing the blind review.
+Still to do before the pilot: a human review of whether each task is fair. The same rule applies: a task that it calls unfair is replaced, or dropped if no replacement is found, before any run.
