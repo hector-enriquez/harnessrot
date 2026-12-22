@@ -1,6 +1,6 @@
 # Launch study: do popular rule files age?
 
-**Status: protocol and code are ready. No paid runs yet, so there are no results.** This page was written before seeing any data.
+**Status: pilot done, no results yet. The full study is on hold until the tasks are harder.** The protocol was written before seeing any data. Every later change is listed under [Changes](#changes-after-the-pilot).
 
 ## Question
 
@@ -21,6 +21,19 @@ Rule files are pinned by commit and sha256 in [config.json](config.json). They a
 - **Secondary results:** cost, turns, and how often a run changes files outside the task's scope. New test files are not counted as out of scope.
 - **Margin:** 10 points, fixed before running.
 - **A run fails** if a hidden test fails, or if it hits the turn, time or cost limit. API errors are not failures; those runs are repeated.
+
+## Changes after the pilot
+
+**2026-12-22.** The pilot ran 3 tasks once in every cell: 18 runs, $2.20. All 18 passed, with and without rules, on both models. Tasks this easy cannot show decay, so the full study did not start.
+
+Decided before any further run:
+
+1. **Screening.** The other 17 tasks run once per model, without rules. A task that both models pass is replaced by a harder one. A task that at least one model fails is kept, after checking that the failure is the model's and not a flaw in the task. The 3 pilot tasks are replaced.
+2. **New tasks** go through the same screening.
+3. **Screening and pilot runs never count** in the results. Every cell of the final study is run again from zero.
+4. **New secondary result:** lines of code added outside test files. Both rule files ask for small, simple changes, and pass rate does not measure that.
+
+What this costs: the final tasks are chosen because Claude sometimes fails them without rules, so the results describe hard tasks, not everyday ones. The primary result, the margin, the models and the rule files stay the same.
 
 ## Limits, stated in advance
 
@@ -45,6 +58,7 @@ These commands are free. The next ones spend API credits and need `ANTHROPIC_API
 
 ```bash
 node study/run.mjs pilot --paid --max-budget 5
+node study/run.mjs screen --paid --max-budget 8
 node study/run.mjs full --paid --max-budget 100
 ```
 

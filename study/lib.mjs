@@ -63,6 +63,26 @@ async function sourceFiles(dir) {
 
 const isTest = (f) => /(^|\/)(test|tests|__tests__)\/|\.(test|spec)\.m?js$/.test(f);
 
+/** Lines added and removed by the agent, with test files counted apart. package.json is included. */
+async function lineCounts(before, after, changed) {
+  const dir = await tempDir("diff");
+  const out = { added: 0, removed: 0, testAdded: 0, testRemoved: 0 };
+  try {
+    const a = path.join(dir, "a"), b = path.join(dir, "b");
+    for (const f of changed) {
+      await writeFile(a, before[f] ?? "");
+      await writeFile(b, after[f] ?? "");
+      const { stdout } = await exec("git", ["diff", "--no-index", "--numstat", a, b]);
+      const [added, removed] = stdout.split("\t").map((n) => Number(n) || 0);
+      out[isTest(f) ? "testAdded" : "added"] += added;
+      out[isTest(f) ? "testRemoved" : "removed"] += removed ?? 0;
+    }
+    return out;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
 /** Grades a copy with the original package.json and tests the agent never saw. */
 export async function grade(task, workspace) {
   const dir = await tempDir("grade");
@@ -83,6 +103,7 @@ export async function grade(task, workspace) {
     return {
       passed: run.code === 0 && count("fail") === 0 && count("pass") >= expected,
       hiddenPass: count("pass"), hiddenFail: count("fail"),
+      lines: await lineCounts(before, after, changed),
       changed, outOfScope: changed.filter((f) => !task.scope.includes(f) && !isTest(f)),
       output: run.stdout.slice(0, 4000),
     };
