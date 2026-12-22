@@ -82,14 +82,14 @@ The first two need at least 10 tasks.
 study/      the launch study: tasks, isolated runner, statistics. It will become `decay`.
 adapters/   one folder per agent (claude-code first; codex next; community: gemini-cli, opencode, cursor)
 pricing/    versioned price tables: input, output, cache write (5m and 1h), cache read
-reports/    community decay reports per model jump, validated by schema in CI
+reports/    community decay reports per model jump, to be validated by schema in CI
 ```
 
-Contribution rules: no CLA, fast review, one adapter or one report per PR.
+Contribution rules: no CLA, fast review, one adapter or one report per PR. See [CONTRIBUTING.md](CONTRIBUTING.md).
 
-## reports/ schema (strict, enforced in CI)
+## reports/ schema (planned: strict, enforced in CI)
 
-Each report records:
+The schema does not exist yet. Each report will record:
 - exact `model_id` and run dates, for both models;
 - `harness_source` with repo and commit SHA;
 - task suite hash and the verification type of each task;

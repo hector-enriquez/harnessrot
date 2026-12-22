@@ -1,0 +1,27 @@
+name: Rule file or model change to study
+description: Suggest what to measure next.
+labels: [study]
+body:
+  - type: input
+    id: what
+    attributes:
+      label: Public rule file or skill, or the two models to compare
+      placeholder: A link to the file, or the names of the old and the new model
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Why does it matter? Which decision would the result change?
+    validations: { required: true }
+  - type: dropdown
+    id: profile
+    attributes:
+      label: You are
+      options: [AI developer, AI startup or product team, AI lab or model vendor, Coding agent maintainer, Rule file or skill author, Researcher or evals engineer, Other]
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send
+      options:
+        - label: Everything here is public. No private rules, code or client data
+          required: true

@@ -1,0 +1,37 @@
+name: Support for a coding agent
+description: Tell us how an agent reads rules, runs headless and keeps logs.
+labels: [adapter]
+body:
+  - type: markdown
+    attributes:
+      value: Partial answers help. Remove private data from any example.
+  - type: input
+    id: agent
+    attributes:
+      label: Agent and version
+      placeholder: Codex CLI, Antigravity, Grok, Cursor, OpenCode...
+    validations: { required: true }
+  - type: textarea
+    id: rules
+    attributes:
+      label: Which rule files does it read, and from where?
+    validations: { required: true }
+  - type: textarea
+    id: headless
+    attributes:
+      label: How do you run it headless, without user settings?
+  - type: textarea
+    id: logs
+    attributes:
+      label: Where are its session logs, and do they record tokens and cache use?
+  - type: textarea
+    id: links
+    attributes:
+      label: Links to official documentation
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can test an adapter for this agent
+        - label: I work on this agent

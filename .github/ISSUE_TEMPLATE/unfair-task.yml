@@ -1,0 +1,24 @@
+name: Unfair task or protocol problem
+description: A task, measure or threshold of the study looks wrong.
+labels: [study]
+body:
+  - type: input
+    id: where
+    attributes:
+      label: Which task or section?
+      placeholder: "nuxt/content#3975, or: How the result will be read"
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: What is wrong, and how could it change the result?
+    validations: { required: true }
+  - type: textarea
+    id: fix
+    attributes:
+      label: What would you do instead?
+  - type: input
+    id: affiliation
+    attributes:
+      label: Do you work for a company whose model, agent or rules are measured?
+      description: You are welcome either way.

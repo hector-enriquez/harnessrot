@@ -1,0 +1,9 @@
+cff-version: 1.2.0
+title: harnessrot
+message: If you use this project or its study, please cite it.
+type: software
+authors:
+  - family-names: Enríquez
+    given-names: Héctor
+repository-code: https://github.com/hector-enriquez/harnessrot
+license: MIT
