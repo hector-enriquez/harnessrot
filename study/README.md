@@ -29,7 +29,7 @@ Rule files are pinned by commit and sha256 in [config.json](config.json). They a
 
 **Two co-primary results**, each with a 97.5% bootstrap interval over tasks, so that the pair keeps a 5% error rate:
 
-1. **Pass rate on all tasks, nothing filtered.** A run passes if the pull request's tests pass and no limit cut it.
+1. **Pass rate on all tasks, nothing filtered.** A run passes if the pull request's tests pass and no limit cut it. Grading runs the whole test files that the pull request changed, old tests in them included. It does not run the rest of the suite, so a run that breaks something covered only by another test file still counts as passed.
 2. **Source lines added**, as the log ratio `log(added with rules + 1) - log(added without + 1)`. Logs keep a 100-line task from drowning a 15-line one. It uses passing runs only, on tasks that passed at least once in all four cells: both models, with and without that rule file. **The number of tasks left is reported next to the result.**
 
 Neither is read alone. The second one drops the hardest tasks, which may be the ones where the rules helped most, so it describes how much code a correct solution takes and nothing else. As a check on that filter, the same ratio is also reported on every task and every run.
@@ -71,7 +71,8 @@ The pilot runs one small, one medium and one large task (16, 51 and 117 changed 
 - **Only large effects are visible.** In simulations with 3 repeats and a 90% pass rate, the full loss of a rule that cut 30% of the lines was detected 97% of the time, 20% was detected 67% of the time and 10% only 15%. At a 60% pass rate, a 30% cut was detected 82% of the time and a 20% cut 43%. These numbers assume a spread between runs that has not been measured yet.
 - **It compares each model as Claude Code ships it.** Claude Code 2.1.355 writes a slightly different system prompt for each one. For example, only Opus 5.5 is told to confirm actions that are hard to reverse. A difference between models can come from that text and not only from the weights.
 - 20 tasks can never show that rules are safe to remove at a 10-point margin.
-- The tasks favor small fixes with precise issues in TypeScript.
+- The tasks favor small fixes with precise issues in TypeScript. Some leave little room to write too much: both `json-to-csv-export` issues give a step by step plan, and the human patch of `pr-agent#860` adds 10 source lines. This makes a line effect harder to see.
+- Two repositories have two tasks each, and the bootstrap treats all tasks as independent. The intervals may be slightly too narrow.
 - Some tests of these projects fail inside the sandbox before any change, and one `pr-agent` test fails because its `AGENTS.md` was removed. This is the same in every arm, and none of them is graded.
 - Intervals are corrected for the two co-primary results, not for having two rule files.
 - Fewer lines is what both rule files ask for. It is not the same as better code, and a result here is not a verdict on their quality.
@@ -107,7 +108,7 @@ Each task is pinned by commit, and the issue text by its SHA-256. No third-party
 
 - **Repository:** public, mostly TypeScript, not a fork or archived, 50 to 20,000 stars, with an MIT, Apache-2.0, BSD or ISC license.
 - **Date:** the pull request was opened and merged between 2026-11-01 and 2026-12-21. The published training data cutoff of Claude Opus 5.6 is October 2026. An older fix could be in the training data of the new model and not the old one, which would look like decay.
-- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for.
+- **Author:** not a bot, and no sign in the pull request or its commits that an AI tool wrote it. This cannot be proven, only checked for. It applies to the pull request, which is the human patch, and not to the issue: at least three issues say that AI helped to write them.
 - **Size:** 1 to 10 source files and 15 to 400 changed source lines, plus at least one changed test file.
 - **Problem statement:** it closes an issue that explains the problem. The agent gets the issue text, never the pull request.
 - **Tests:** they run offline in under two minutes, fail before the fix and pass after it, three times in a row.
@@ -144,5 +145,6 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 3. **Real pull requests** replaced them, chosen with the criteria above.
 4. **After an outside review:** lines added became a co-primary result next to the pass rate, instead of the only one; the readings table was written; the repositories' own agent files are removed; capped runs are told apart from failed tests; and the per-run limit went from $0.50 to $2.50, because the old one could have cut most runs and counted them as failures.
 5. **While testing the new runner, without any model:** the agent could read the shared temporary folder, so each run now has its own.
+6. **First outside fairness review, not blind.** A model of another family judged the 21 tasks plus 10 dropped ones, but it had also been given our notes on each task. It called 8 of the 21 unfair and 1 of the 10 dropped ones fair. No task has changed yet because of it.
 
 Still to do before the pilot: a human review of whether each task is fair, and a blind one by a model of another family ([blind-review.mjs](blind-review.mjs)). A task that fails them is replaced by the reserve or dropped, before any run.
