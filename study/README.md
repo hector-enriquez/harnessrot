@@ -1,6 +1,6 @@
 # Launch study: is ponytail still worth it on Opus 5.6?
 
-**Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 17.
+**Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 18.
 
 > A [second round](round-2/README.md) is planned: ponytail against one sentence, saving the code this time.
 
@@ -119,7 +119,7 @@ Only the output of the tests was left out of that file, because it quotes code f
 
 No person has reviewed the 16 tasks. If you know one of these projects, a short answer to any of these questions is worth more than a star:
 
-1. **`graphql-http#173`:** is it fair to test a tie between `*/*` and `application/json` when the issue does not mention ties? This task has 10 of the 20 failed runs.
+1. **`graphql-http#173`:** is it fair to test a tie between `*/*` and `application/json` when the issue does not mention ties? This task has 10 of the 20 failed runs. [Answer here](https://github.com/hector-enriquez/harnessrot/issues/7).
 2. **`nuxt/content#3975`:** the issue already includes a possible fix. Is it still a fair task?
 3. **`dms#1154`:** do you agree that its test rejects correct solutions?
 4. **`runntime#235`:** should benchmark files count as source lines?
@@ -131,6 +131,11 @@ No person has reviewed the 16 tasks. If you know one of these projects, a short 
 - **[Driftproof, report 016](https://driftproofhq.com/reports/016/)** (October 2026) tested this same rule file, byte for byte, on Claude Haiku 5.5 and Sonnet 5.5, with 20 small tasks and a placebo text of the same length. With ponytail the solution had 25% fewer lines on Haiku and 33% fewer on Sonnet, and nearly every run passed with or without it. Our study adds Opus 5.5 and 5.6, and issues from real repositories. It has no placebo, so it cannot tell the effect of what the rules say from the effect of adding any text.
 - **[Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988)** (Gloaguen and others, 2026) found that context files do not generally raise the success rate, and raise the cost by over 20% on average. Ponytail did not raise the success rate here either, but it lowered the cost of a run.
 - **[Ponytail's own benchmark](https://github.com/DietrichGebert/ponytail#numbers)** reports 53% less code on Opus 5.5, and **[an independent one](https://github.com/Deepusleepy/ponytail-benchmark)** about 44% on Opus 4.8. Both tested the plugin.
+- **[Upstash](https://upstash.com/blog/ponytail-claude-code-benchmark)** (December 2026) ran 480 sessions on Opus 5.5 with the plugin. On the 39 tasks of ponytail's own benchmark it found 56% less code and 31% lower cost. On the 27 tasks with hidden checks, 133 of 135 sessions passed with ponytail and 134 of 135 without it. It says that it did not measure if the shorter tests catch fewer bugs.
+- **[Lunova](https://lunova.lk/blog/ponytail-claude-code-benchmark)** (November 2026) ran the rule file on Opus 5.5, on 3 real tasks from its own product: 19% fewer lines of code, 27% fewer test lines and 25% lower cost. All 23 runs passed. It also planted bugs to see if the agent's tests catch them. With ponytail they caught fewer in two tasks (10 of 12 against 11.7, and 3.7 of 8 against 4.7) and the same in the third. These are averages of 1 to 3 runs, so they are a hint. We counted test lines and did not check what they catch.
+- **[JetBrains](https://blog.jetbrains.com/ai/2026/07/ponytail-skill-claude-tested/)** (July 2026) compared 80 pairs of runs on Sonnet 5: about 15% fewer lines and 10% lower cost. The score was the same in 65 pairs, worse with ponytail in 9 and better in 6.
+
+As of 2026-12-23 we have not found another measurement of ponytail on Opus 5.6. The cut in lines goes from 15% to 56% across these studies, with different models, tasks and ways to install the rules, so no single number describes ponytail.
 
 ## Question
 
@@ -336,3 +341,4 @@ Item 1 happened on 2026-12-21 and items 2 to 16 on 2026-12-22, in Chile time (UT
 15. **Three stops for money.** After 138 valid runs the API account ran out of credit, and the study went on with a key from another account. That one reached its monthly spend limit after 166, and two attempts to resume failed before the limit was raised. The 25 runs that ended with those errors were repeated, as the rule for API errors says. Models, prompts, limits and grading did not change. The runner prints a report each time it stops, so the maintainer and Claude saw partial numbers, with 1 and 2 complete tasks. Nothing was decided from them.
 16. **A test that fails correct solutions**, found while reading the failed runs after the study ended. It is explained in [the result](#one-failed-run-is-the-fault-of-a-test). The blind reviews and our own had called that task fair. It stays in the main result, and the result without it is next to it.
 17. **Checks added on 2026-12-23, after the result.** Two AI models reviewed the study, and a third one recomputed its numbers. After that we added the cost of a solved run, the share of test lines, the weakness of the pass rate check, the checks that leave one task out, the missing placebo as a limit, and the earlier work by Driftproof, which our own searches had missed. We also corrected a sentence that said two repositories have two tasks each: since item 14, only one does. We corrected the count of runs that touched other source files, and noted that the lower end of the pass rate comes from a lucky seed. No run, measure, threshold or reading changed.
+18. **Earlier work added on 2026-12-23, after publishing.** The first published version did not mention the measurements by Upstash, Lunova and JetBrains. We found the first one in a search on X, and an AI model that reviewed our plans pointed to the other two. No run, measure, threshold, number or reading changed.
