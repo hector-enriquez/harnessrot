@@ -11,6 +11,7 @@ You do not need to write code or spend money to help. The study is finished and 
 
 | You are | What you can do | What is in it for you |
 |---|---|---|
+| **A developer who reviews code** | Compare [three versions of the same fix](study/round-2/data/README.md) and [tell us which one you would merge](https://github.com/hector-enriquez/harnessrot/issues/new?template=which-version.yml) | The first human judgment of this code |
 | **Someone who knows one of the 15 projects** | Tell us [if a task is fair](https://github.com/hector-enriquez/harnessrot/issues/new?template=unfair-task.yml). Start with the [four open questions](study/README.md#help-us-find-what-is-wrong) | Your name in the study's History, if you want it |
 | **AI developer** or startup with API credits | [Repeat the study](https://github.com/hector-enriquez/harnessrot/issues/new?template=replication.yml) with another model, effort or rule file | A tested setup, and a place to publish the result |
 | **AI lab** or model vendor | Point out settings that treat your model unfairly. Say who you work for | Your model is measured the way you mean it to run |
@@ -23,8 +24,7 @@ You do not need to write code or spend money to help. The study is finished and 
 |---|---|
 | Criticism of the study, documentation, bugs | Yes |
 | [Repeats of the study](reports/README.md) | Yes. Open an issue first |
-| `audit`: wrong numbers | Yes. Send the `--redact` output, never a session log |
-| New commands, or support for other agents | No. The [README](README.md#status-a-finished-study-not-a-product) lists projects that work on this |
+| A tool to test your own rules | No. The [README](README.md#tools-to-test-your-own-rules) lists projects that work on this |
 
 ## Send a pull request
 

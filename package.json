@@ -1,16 +1,14 @@
 {
   "name": "harnessrot",
   "version": "0.0.1",
-  "description": "Do agent rules (AGENTS.md, CLAUDE.md) still help after a model change? A study of ponytail on Claude Opus 5.6 and 5.5, with all its data.",
-  "keywords": ["claude-code", "agents-md", "claude-md", "ponytail", "evals"],
+  "private": true,
+  "description": "Does a coding agent need a page of rules, or one sentence? A study of ponytail on Claude Opus 5.6 and 5.5, with its data.",
   "homepage": "https://github.com/hector-enriquez/harnessrot#readme",
   "repository": { "type": "git", "url": "git+https://github.com/hector-enriquez/harnessrot.git" },
   "bugs": { "url": "https://github.com/hector-enriquez/harnessrot/issues" },
   "author": "Héctor Enríquez",
   "license": "MIT",
   "type": "module",
-  "bin": { "harnessrot": "bin/harnessrot.js" },
-  "files": ["bin", "core", "adapters", "pricing"],
-  "scripts": { "test": "node --test test/audit.test.mjs study/network.test.mjs study/stats.test.mjs study/round-2/stats.test.mjs scripts/check-repo.test.mjs" },
-  "engines": { "node": ">=20" }
+  "scripts": { "test": "node --test study/network.test.mjs study/stats.test.mjs study/round-2/stats.test.mjs scripts/check-repo.test.mjs" },
+  "engines": { "node": ">=24" }
 }

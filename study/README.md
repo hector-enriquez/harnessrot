@@ -1,4 +1,4 @@
-# Launch study: is ponytail still worth it on Opus 5.6?
+# First round: is ponytail still worth it on Opus 5.6?
 
 **Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 19.
 
