@@ -1,0 +1,54 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..2e0527b3630da4a4854f5dbbf14a0269ecda22dd 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -49,12 +49,14 @@ async function fetchContent<T>(
+   for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+     headers[name] = undefined
+   }
++  // Only `event.$fetch` on Nitro 2 needs `undefined`, to override the incoming headers it merges in. `$fetch` sends it as text.
++  const mergesIncomingHeaders = event && !getWebRequestHeaders(event)
+ 
+   const url = `/__nuxt_content/${collection}/${path}`
+   return fetch<T>(event, url, {
+     ...options,
+     headers: {
+-      ...headers,
++      ...(mergesIncomingHeaders ? headers : Object.fromEntries(Object.entries(headers).filter(([, value]) => value !== undefined))),
+       ...options.headers,
+     },
+     query: { v: checksums[String(collection)], t: import.meta.dev ? Date.now() : undefined },
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..4830e14a1e978019af9afabdd91bb635d4182f8b 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -4,6 +4,7 @@ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
+ const requestHeaders = {
++  'accept-encoding': 'br',
+   'content-length': '700000',
+   'transfer-encoding': 'chunked',
+   'content-encoding': 'gzip',
+@@ -59,5 +60,21 @@ describe('fetchContent', () => {
+     expect(url).toBe('/__nuxt_content/test/sql_dump.txt')
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
++    // `event.$fetch` merges the incoming headers in again, only an own `undefined` overrides them
++    for (const name of ['accept-encoding', 'content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++      expect(Object.keys(options.headers)).toContain(name)
++    }
++  })
++
++  it.each([
++    ['without an event', undefined, {}],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, { cookie: 'a=b', authorization: 'Bearer token' }],
++  ])('does not send `undefined` as header text %s', async (_, event, forwarded) => {
++    const fetch = vi.fn().mockResolvedValue('')
++    await fetchDatabase(event, 'test', fetch)
++
++    expect(fetch).toHaveBeenCalledTimes(1)
++    const headers = new Headers(fetch.mock.calls[0]![2].headers)
++    expect(Object.fromEntries(headers.entries())).toEqual({ 'content-type': 'text/plain', ...forwarded })
+   })
+ })

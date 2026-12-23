@@ -1,0 +1,87 @@
+diff --git a/src/connectors/__tests__/sqlite.integration.test.ts b/src/connectors/__tests__/sqlite.integration.test.ts
+index 8d929fdaf6522bbb5a469ceec32bfd7d83b40da4..f859ae77e386a30047d39011c4664fba82461d35 100644
+--- a/src/connectors/__tests__/sqlite.integration.test.ts
++++ b/src/connectors/__tests__/sqlite.integration.test.ts
+@@ -388,6 +388,28 @@ describe("SQLite Connector Integration Tests", () => {
+         expect(Number(age.resultSets[0].rows[0].age)).toBe(22);
+       };
+ 
++      const expectCteResults = async () => {
++        const { resultSets } = await sqliteTest.connector.executeSQL(
++          `CREATE TABLE cte_dml (a INTEGER PRIMARY KEY, b TEXT);
++           WITH c(a) AS (VALUES (1), (2), (3)) INSERT INTO cte_dml(a) SELECT a FROM c;
++           WITH c AS (SELECT 1 AS a) UPDATE cte_dml SET b = 'returning' WHERE a IN (SELECT a FROM c);
++           WITH c AS (SELECT 2 AS a) REPLACE INTO cte_dml(a, b) SELECT a, 'x' FROM c;
++           WITH c AS (SELECT 1 AS a) DELETE FROM cte_dml WHERE a > (SELECT a FROM c);
++           WITH c AS (SELECT 9 AS a) INSERT INTO cte_dml(a) SELECT a FROM c RETURNING a;
++           WITH c AS (SELECT replace('delete', 'd', 'D') AS "update", a FROM cte_dml) SELECT * FROM c ORDER BY a;
++           DROP TABLE cte_dml`,
++          {}
++        );
++        expect(resultSets.map((rs) => rs.rowCount)).toEqual([0, 3, 1, 1, 2, 1, 2, 0]);
++        expect(resultSets.map((rs) => rs.rows.length)).toEqual([0, 0, 0, 0, 0, 1, 2, 0]);
++        expect(Number(resultSets[5].rows[0].a)).toBe(9);
++        expect(resultSets[6].rows.map((row) => Number(row.a))).toEqual([1, 9]);
++      };
++
++      it("should report affected rows for CTE-prefixed writes and rows for CTE queries", async () => {
++        await expectCteResults();
++      });
++
+       it("should return the rows of INSERT / UPDATE / DELETE ... RETURNING, single and batched", async () => {
+         await expectReturningRows("native");
+       });
+@@ -408,6 +430,7 @@ describe("SQLite Connector Integration Tests", () => {
+             "undefined"
+           );
+           await expectReturningRows("fallback");
++          await expectCteResults();
+ 
+           // A word inside a string, comment or quoted identifier is not the keyword
+           const plain = await sqliteTest.connector.executeSQL(
+diff --git a/src/connectors/sqlite/index.ts b/src/connectors/sqlite/index.ts
+index e5bcfb6a8618c8843dd90a38a92bdaabd77acb37..c0ff75ef500704ae8fb438b5535b80279a80a3a1 100644
+--- a/src/connectors/sqlite/index.ts
++++ b/src/connectors/sqlite/index.ts
+@@ -522,27 +522,36 @@ export class SQLiteConnector implements Connector {
+       return true;
+     }
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
++    if (this.isDMLStatement(statement)) {
++      return /\breturning\b/.test(stripped);
++    }
+     return (
+       stripped.startsWith("select") ||
+       stripped.startsWith("with") ||
+       stripped.startsWith("explain") ||
+       stripped.startsWith("analyze") ||
+-      stripped.startsWith("pragma") ||
+-      (/^(?:insert|update|delete|replace)\b/.test(stripped) && /\breturning\b/.test(stripped))
++      stripped.startsWith("pragma")
+     );
+   }
+ 
+   /**
+-   * Check if a stripped SQL statement is a Data Manipulation Language (DML)
+-   * statement (INSERT, UPDATE, DELETE, REPLACE) without RETURNING.
++   * Check if a SQL statement is a Data Manipulation Language (DML) statement
++   * (INSERT, UPDATE, DELETE, REPLACE), with or without a leading WITH clause.
+    * DDL (CREATE, DROP, ALTER) and other statements are not DML.
+    *
++   * A SQLite CTE body can only be a query, and INSERT/UPDATE/DELETE are reserved
++   * words, so after WITH they can only be the statement's own verb. REPLACE is
++   * also a function and a legal identifier, hence `replace into`.
++   *
+    * This is needed because SQLite's `sqlite3_changes()` is connection-level
+    * and retains the stale count from previous DML operations across DDL calls.
+    */
+   private isDMLStatement(statement: string): boolean {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+-    return /^(?:insert|update|delete|replace)\b/.test(stripped);
++    return (
++      /^(?:insert|update|delete|replace)\b/.test(stripped) ||
++      /^with\b[\s\S]*\b(?:insert|update|delete|replace\s+into)\b/.test(stripped)
++    );
+   }
+ 
+   async executeSQL(sql: string, options: ExecuteOptions, parameters?: any[]): Promise<SQLResult> {

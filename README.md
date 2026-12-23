@@ -5,17 +5,39 @@
   </picture>
 </p>
 
-<p align="center"><b>Do your agent rules still help after a model change? One study, with all its data.</b></p>
+<p align="center"><b>Do your agent rules still help? One study in two rounds, with its data.</b></p>
 
 <p align="center">
-  <a href="study/README.md">The study</a> ·
-  <a href="study/data/runs.jsonl">Raw data</a> ·
+  <a href="study/round-2/README.md">Second round</a> ·
+  <a href="study/README.md">First round</a> ·
+  <a href="study/round-2/data">Data and code</a> ·
   <a href="CONTRIBUTING.md">Check it or repeat it</a>
 </p>
 
-## Ponytail on Opus 5.6: 43% fewer lines, 17% cheaper, 42 of 48 solved instead of 46
+## One sentence cut more code than the whole rule file
 
-[Ponytail](https://github.com/DietrichGebert/ponytail) is a popular rule file that asks coding agents for less code. We ran 16 real issues from TypeScript repositories with and without it, on Claude Opus 5.6 and Opus 5.5, 3 times each: 192 runs, graded with the tests of the pull request that fixed each issue.
+[Ponytail](https://github.com/DietrichGebert/ponytail) is a popular rule file that asks coding agents for less code. We ran 16 real issues from TypeScript repositories on Claude Opus 5.6, 5 times each: without rules, with the whole file, and with one sentence taken from it.
+
+> You solve the whole problem with the least new code.
+
+| 240 runs on Opus 5.6 | No rules | Whole file, 2,721 characters | One sentence, 52 characters |
+|---|---|---|---|
+| **Solved runs**, of 80 | 74 | 76 | 73 |
+| **Source lines added** | | -41% | **-50%** |
+| **Cost of a run** | | -15% | **-27%** |
+| **Cost of a solved run** | | -17% | **-26%** |
+| **Test lines added** | | -46% | -60% |
+
+- **On these tasks, one sentence was enough to get the cut.** The gap with the file is clear, but not big: 3.5 source lines per run.
+- **Both also write much less test code.** In all but one of the 240 runs, at least one test still catches the bug, but that is a low bar.
+- **We cannot say that any of them is safe.** 10 of the 16 tasks were solved every time, so they could hardly show a difference. [Shorter code can also cover fewer cases](study/round-2/README.md#shorter-code-can-cover-fewer-cases) that no test checks.
+- **We cannot say which code is better.** No person has judged it. [The code of the 240 runs is here](study/round-2/data/code), so you can.
+
+**[Read the second round, with its intervals and limits](study/round-2/README.md).** Its plan was published before the first run.
+
+## Does it still work after a model change?
+
+That was the first round: ponytail against no rules, on two models, with 192 runs.
 
 | Change with ponytail | Opus 5.6 | Opus 5.5 |
 |---|---|---|
@@ -25,24 +47,22 @@
 | **Cost of a solved run**, added after the result | -10%, may be zero | -22% |
 | **Test lines added** | -48% | -58% |
 
-- **It still does what it asks for.** The cut in lines is clear on both models. We detected no loss of effect on the new one, but a large one could still be there.
-- **It also writes much less test code.** The 43% does not include tests. If you count them too, 69% of all the lines saved on Opus 5.6 are test lines.
-- **We cannot say it is safe.** Fewer runs were solved on both models. The gap may be chance, and it may be real.
-- **We cannot say the code is better.** We counted lines and ran tests. We did not judge quality, and we did not save the code.
+**It still does what it asks for.** We detected no loss of effect on the new model, but a large one could still be there. The drop in solved runs did not appear again in the second round.
 
-**[Read the result with its intervals and limits](study/README.md#result).** The protocol and the way to read the numbers were written before the runs. Three tasks were removed during them, and [the history](study/README.md#history) says why.
+**[Read the first round, with its intervals and limits](study/README.md#result).** Its protocol was also written before the runs. Three tasks were removed during them, and [the history](study/README.md#history) says why.
 
 ## Check it
 
-This prints the report again from the raw data. It is free, needs Node 24 and has nothing to install.
+This prints both reports again from the raw data. It is free, needs Node 24 and has nothing to install.
 
 ```bash
 git clone https://github.com/hector-enriquez/harnessrot
 cd harnessrot
+node study/round-2/report.mjs
 node study/run.mjs report --out study/data
 ```
 
-**What we need most is someone who knows one of these projects.** No person has reviewed the 16 tasks. There are [four open questions](study/README.md#help-us-find-what-is-wrong), and one of them covers half of all the failed runs.
+**What we need most is someone who knows one of these projects.** No person has reviewed the 16 tasks. There are [four open questions](study/README.md#help-us-find-what-is-wrong), and one of them covers about half of the failed runs in both rounds.
 
 ## How it works
 

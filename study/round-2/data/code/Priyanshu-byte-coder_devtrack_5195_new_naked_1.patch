@@ -1,0 +1,177 @@
+diff --git a/src/lib/readme-retrieval.ts b/src/lib/readme-retrieval.ts
+index 81798713bccd4cafb62e8c446812f433d8e75ba1..189c4133cb3866b3f53f1b5fdcd1d5edb5167e81 100644
+--- a/src/lib/readme-retrieval.ts
++++ b/src/lib/readme-retrieval.ts
+@@ -20,7 +20,10 @@ export const README_SOURCE_CHARS = 30_000;
+ export const SECTION_GAP = "\n\n[...]\n\n";
+ 
+ export interface ReadmeSection {
+-  /** Heading text without the leading #s; "" for text before any heading. */
++  /**
++   * Heading text without the leading #s or HTML tags; "" for text before any
++   * heading.
++   */
+   heading: string;
+   /** The section as written, heading line included. */
+   text: string;
+@@ -44,11 +47,59 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+ 
++// A one-line <h1>-<h6>, attributes allowed. Four or more leading spaces make
++// an indented code block, as for the Markdown headings.
++const HTML_HEADING =
++  /^ {0,3}<h([1-6])(?:\s(?:"[^"]*"|'[^']*'|[^'">])*)?>(.*?)<\/h\1\s*>/i;
++const HTML_TAG = /<!--.*?-->|<\/?[a-z](?:"[^"]*"|'[^']*'|[^'"<>])*>/gi;
++
++const NAMED_ENTITIES = new Map([
++  ["amp", "&"],
++  ["lt", "<"],
++  ["gt", ">"],
++  ["quot", '"'],
++  ["apos", "'"],
++  ["nbsp", " "],
++  ["ndash", "\u2013"],
++  ["mdash", "\u2014"],
++  ["lsquo", "\u2018"],
++  ["rsquo", "\u2019"],
++  ["ldquo", "\u201C"],
++  ["rdquo", "\u201D"],
++  ["hellip", "\u2026"],
++  ["copy", "\u00A9"],
++  ["reg", "\u00AE"],
++  ["trade", "\u2122"],
++]);
++
++/** Decodes numeric and common named entities; others are kept as written. */
++function decodeEntities(text: string): string {
++  return text.replace(
++    /&(?:#(\d+)|#x([\da-f]+)|([a-z]+));/gi,
++    (entity: string, dec?: string, hex?: string, name?: string) => {
++      if (name) return NAMED_ENTITIES.get(name.toLowerCase()) ?? entity;
++      const code = dec ? parseInt(dec, 10) : parseInt(hex ?? "", 16);
++      // String.fromCodePoint throws above the last Unicode code point.
++      return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : entity;
++    }
++  );
++}
++
++/** The text a reader sees in an HTML heading; "" when it is only an image. */
++function htmlHeadingText(html: string): string {
++  // Tags go first, so an escaped "&lt;Button&gt;" is not mistaken for one.
++  const text = html.replace(/<br\b[^<>]*>/gi, " ").replace(HTML_TAG, "");
++  return decodeEntities(text).replace(/\s+/g, " ").trim();
++}
++
+ /**
+  * Splits a README into sections at Markdown headings (`#` style, and `===` /
+- * `---` underlines). Lines inside fenced code blocks are never treated as
+- * headings, so a shell comment such as `# install deps` stays in its section.
+- * Fences follow CommonMark, the way GitHub renders the README.
++ * `---` underlines) and at one-line HTML headings (`<h1>` to `<h6>`). An HTML
++ * heading without text, such as a logo, does not start a section.
++ *
++ * Lines inside fenced code blocks are never treated as headings, so a shell
++ * comment such as `# install deps` stays in its section. Fences follow
++ * CommonMark, the way GitHub renders the README.
+  */
+ export function splitReadmeSections(readme: string): ReadmeSection[] {
+   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
+@@ -87,6 +138,18 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
+       continue;
+     }
+ 
++    const html = HTML_HEADING.exec(line);
++    if (html) {
++      const text = htmlHeadingText(html[2]);
++      if (text) {
++        flush();
++        heading = text;
++        buffer = [];
++      }
++      buffer.push(line);
++      continue;
++    }
++
+     // A setext heading is a non-blank line followed by === or ---. A line of
+     // dashes after a blank line is a horizontal rule, not a heading.
+     const next = lines[i + 1];
+diff --git a/test/readme-retrieval.test.ts b/test/readme-retrieval.test.ts
+index e612f71de107f9b7d125f785f67151009bb0a3a9..2e515876e9d0d3afaf46708d675240a5d4bd92f5 100644
+--- a/test/readme-retrieval.test.ts
++++ b/test/readme-retrieval.test.ts
+@@ -96,6 +96,53 @@ describe("splitReadmeSections", () => {
+     );
+     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+   });
++
++  it("splits at one-line HTML headings and keeps the line in the section", () => {
++    const sections = splitReadmeSections(
++      [
++        '<h1 align="center">Demo</h1>',
++        "Intro",
++        '<h2 id="install">Install</h2>',
++        "npm i",
++        '  <H3><a name="usage"></a>Usage</H3>',
++        "run it",
++        "## Testing",
++        "npm test",
++      ].join("\n")
++    );
++    expect(sections.map((s) => s.heading)).toEqual([
++      "Demo",
++      "Install",
++      "Usage",
++      "Testing",
++    ]);
++    expect(sections[1].text).toBe('<h2 id="install">Install</h2>\nnpm i');
++  });
++
++  it.each([
++    ["<h2>Q&amp;A &#8211; it&#x27;s&nbsp;easy</h2>", "Q&A \u2013 it's easy"],
++    ["<h2>The &lt;Button&gt; API</h2>", "The <Button> API"],
++    ["<h2>&amp;lt; &bogus; &#99999999;</h2>", "&lt; &bogus; &#99999999;"],
++    ['<h2 title="a > b"><img alt="x > y"> Setup</h2>', "Setup"],
++    ["<h2>Quick<br/>start <b>gu</b>ide</h2><br>", "Quick start guide"],
++  ])("reads the heading text of %s", (line, heading) => {
++    expect(splitReadmeSections(line)[0].heading).toBe(heading);
++  });
++
++  it.each([
++    ["a logo", '<h1 align="center"><img src="logo.png" alt="Logo"></h1>'],
++    ["a logo above a rule", '<h1><img src="logo.png"></h1>\n---'],
++    ["a blank heading", "<h1>&nbsp;</h1>"],
++    ["fenced code", "```html\n<h2>Example</h2>\n```"],
++    ["indented code", "    <h2>Example</h2>"],
++    ["an inline code span", "Use `<h2>Example</h2>` for headings."],
++    ["an unclosed heading", "<h2>Example"],
++    ["another tag", "<header>Example</header>"],
++  ])("does not start a section at %s", (_name, html) => {
++    const sections = splitReadmeSections(`# A\n\n${html}\n\n## B\n\ntwo`);
++    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
++    expect(sections[0].text).toBe(`# A\n\n${html}`);
++  });
+ });
+ 
+ describe("tokenize", () => {
+@@ -209,6 +256,20 @@ describe("selectReadmeExcerpt", () => {
+     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+   });
+ 
++  it("finds the same section when the README uses HTML headings", () => {
++    const readme = README.replace(
++      "# Demo",
++      '<h1 align="center">Demo</h1>'
++    ).replace(/^## (.+)$/gm, "<h2>$1</h2>");
++    const excerpt = selectReadmeExcerpt(
++      readme,
++      "How do I run the tests?",
++      1000
++    );
++    expect(excerpt.strategy).toBe("ranked");
++    expect(excerpt.text).toContain("npm test");
++  });
++
+   it("still finds a later section when a one-line ```code``` span comes first", () => {
+     const readme = [
+       "# Demo",

@@ -1,0 +1,111 @@
+diff --git a/src/connectors/__tests__/sqlite.integration.test.ts b/src/connectors/__tests__/sqlite.integration.test.ts
+index 8d929fdaf6522bbb5a469ceec32bfd7d83b40da4..a9d7e0c1e58d7d176b1324f67398b798e7000122 100644
+--- a/src/connectors/__tests__/sqlite.integration.test.ts
++++ b/src/connectors/__tests__/sqlite.integration.test.ts
+@@ -388,6 +388,28 @@ describe("SQLite Connector Integration Tests", () => {
+         expect(Number(age.resultSets[0].rows[0].age)).toBe(22);
+       };
+ 
++      const expectCteResults = async () => {
++        const { resultSets } = await sqliteTest.connector.executeSQL(
++          `CREATE TABLE cte_dml (a INTEGER PRIMARY KEY, b INTEGER);
++           WITH c(a) AS (VALUES (1), (2), (3)) INSERT INTO cte_dml(a) SELECT a FROM c;
++           WITH c AS (SELECT 2 AS a) UPDATE cte_dml SET b = 1 WHERE a >= (SELECT a FROM c);
++           WITH c AS (SELECT 1 AS a) REPLACE INTO cte_dml(a) SELECT a FROM c;
++           WITH c AS (SELECT 3 AS a) /* tag */ DELETE FROM cte_dml WHERE a IN (SELECT a FROM c);
++           WITH c AS (SELECT 4 AS a) INSERT INTO cte_dml(a) SELECT a FROM c RETURNING a;
++           WITH c AS (SELECT a, replace('x', 'x', 'delete') AS "update" FROM cte_dml) SELECT a FROM c ORDER BY a;
++           DROP TABLE cte_dml`,
++          {}
++        );
++        expect(resultSets.map((rs) => rs.rowCount)).toEqual([0, 3, 2, 1, 1, 1, 3, 0]);
++        expect(resultSets.map((rs) => rs.rows.map((row) => Number(row.a)))).toEqual([
++          [], [], [], [], [], [4], [1, 2, 4], [],
++        ]);
++      };
++
++      it("should report affected rows for CTE-prefixed writes and rows for CTE queries", async () => {
++        await expectCteResults();
++      });
++
+       it("should return the rows of INSERT / UPDATE / DELETE ... RETURNING, single and batched", async () => {
+         await expectReturningRows("native");
+       });
+@@ -408,6 +430,7 @@ describe("SQLite Connector Integration Tests", () => {
+             "undefined"
+           );
+           await expectReturningRows("fallback");
++          await expectCteResults();
+ 
+           // A word inside a string, comment or quoted identifier is not the keyword
+           const plain = await sqliteTest.connector.executeSQL(
+diff --git a/src/connectors/sqlite/index.ts b/src/connectors/sqlite/index.ts
+index e5bcfb6a8618c8843dd90a38a92bdaabd77acb37..edf54d7ca422d321dff2a8148c5ac37d67f23c0e 100644
+--- a/src/connectors/sqlite/index.ts
++++ b/src/connectors/sqlite/index.ts
+@@ -504,45 +504,53 @@ export class SQLiteConnector implements Connector {
+    * used where the runtime exposes it (`columns()`, Node 22.17+/24+): it covers
+    * every pragma that reports a value (`PRAGMA user_version`,
+    * `PRAGMA table_xinfo(t)`, ...) and `INSERT ... RETURNING`, none of which a
+-   * keyword list can enumerate.
++   * keyword list can enumerate. An empty list is just as final: a CTE-prefixed
++   * write starts with WITH but returns nothing.
+    *
+    * The keyword check stays as the fallback for older supported runtimes
+-   * (Node 22.5 - 22.16 have no `columns()`) and for statements that have always
+-   * been read through `all()` despite having no columns (ANALYZE). It is
+-   * classified on the comment/string-stripped text so a leading attribution
+-   * comment cannot hide a SELECT, matching the row limiter and the read-only
+-   * classifier. Every PRAGMA counts: `all()` runs a pragma that reports nothing
++   * (Node 22.5 - 22.16 have no `columns()`). It is classified on the
++   * comment/string-stripped text so a leading attribution comment cannot hide a
++   * SELECT, matching the row limiter and the read-only classifier. Every PRAGMA counts: `all()` runs a pragma that reports nothing
+    * just as well, returning no rows. A DML statement counts when it carries a
+    * RETURNING clause; the stripped text has no strings, comments or quoted
+    * identifiers left, so the word can only be the keyword.
+    */
+   private returnsRows(prepared: StatementSync, statement: string): boolean {
+     const withColumns = prepared as unknown as { columns?: () => unknown[] };
+-    if (typeof withColumns.columns === "function" && withColumns.columns().length > 0) {
+-      return true;
++    if (typeof withColumns.columns === "function") {
++      return withColumns.columns().length > 0;
+     }
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
++    if (this.isDMLStatement(statement)) {
++      return /\breturning\b/.test(stripped);
++    }
+     return (
+       stripped.startsWith("select") ||
+       stripped.startsWith("with") ||
+       stripped.startsWith("explain") ||
+       stripped.startsWith("analyze") ||
+-      stripped.startsWith("pragma") ||
+-      (/^(?:insert|update|delete|replace)\b/.test(stripped) && /\breturning\b/.test(stripped))
++      stripped.startsWith("pragma")
+     );
+   }
+ 
+   /**
+    * Check if a stripped SQL statement is a Data Manipulation Language (DML)
+-   * statement (INSERT, UPDATE, DELETE, REPLACE) without RETURNING.
++   * statement (INSERT, UPDATE, DELETE, REPLACE), with or without a WITH prefix.
+    * DDL (CREATE, DROP, ALTER) and other statements are not DML.
+    *
++   * After a WITH prefix the write keyword directly follows the `)` closing the
++   * last CTE. No SELECT matches that: INSERT, UPDATE and DELETE are reserved
++   * words, and REPLACE, which is not, only counts when followed by INTO.
++   *
+    * This is needed because SQLite's `sqlite3_changes()` is connection-level
+    * and retains the stale count from previous DML operations across DDL calls.
+    */
+   private isDMLStatement(statement: string): boolean {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+-    return /^(?:insert|update|delete|replace)\b/.test(stripped);
++    return (
++      /^(?:insert|update|delete|replace)\b/.test(stripped) ||
++      /^with\b[\s\S]*\)\s*(?:insert|update|delete|replace\s+into)\b/.test(stripped)
++    );
+   }
+ 
+   async executeSQL(sql: string, options: ExecuteOptions, parameters?: any[]): Promise<SQLResult> {

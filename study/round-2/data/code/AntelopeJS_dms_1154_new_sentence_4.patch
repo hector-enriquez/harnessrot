@@ -1,0 +1,99 @@
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+index 29b3a387ee43bc113317c653693d508a349d93d7..085c5eacfd62261c88f682026010f3e6c1754f2d 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+@@ -1,5 +1,5 @@
+ <script setup lang="ts">
+-import { formatRelativeTime } from "#dms-core/app/utils/formatter";
++import { formatDate, formatRelativeTime } from "#dms-core/app/utils/formatter";
+ import NotificationCard from "./NotificationCard.vue";
+ import { useNavBadges } from "#dms-ui/app/entries/composables/navigation/useNavBadges";
+ import { settleWidgetRequest } from "./widgetRequest";
+@@ -226,9 +226,18 @@ const goToNotifications = () => {
+                   )
+                 }}
+               </div>
+-              <div class="text-muted mt-1 text-[10px]">
++              <time
++                class="text-muted mt-1 block text-[10px]"
++                :datetime="notification.createdAt"
++                :title="
++                  formatDate(notification.createdAt, locale, {
++                    dateStyle: 'medium',
++                    timeStyle: 'short',
++                  }) ?? undefined
++                "
++              >
+                 {{ formatRelativeTime(notification.createdAt, t, locale) }}
+-              </div>
++              </time>
+             </template>
+ 
+             <template #meta>
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+index 067dcdcbb7fda88266346f7c28f52271471c53e7..34c56c086deb07bae6c58f816ed022f80996345f 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+@@ -1,4 +1,5 @@
+ <script setup lang="ts">
++import { formatDate } from "#dms-core/app/utils/formatter";
+ import type { UserNotification } from "../../../../../composables/notification/useNotifications";
+ import {
+   MODULE_TAG_CLASS,
+@@ -19,7 +20,7 @@ const emit = defineEmits<{
+   toggleRead: [];
+   delete: [];
+ }>();
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+ const { processI18n } = useTranslation();
+ 
+ const isUnread = computed(() => !props.notification.isRead);
+@@ -71,7 +72,18 @@ const actionLabelUi = {
+       }}
+     </template>
+     <template #meta>
+-      <time :datetime="props.notification.createdAt">{{ props.time }}</time>
++      <time
++        :datetime="props.notification.createdAt"
++        :title="
++          formatDate(props.notification.createdAt, locale, {
++            dateStyle: 'medium',
++            timeStyle: 'short',
++          }) ?? undefined
++        "
++        data-allow-mismatch="text"
++      >
++        {{ props.time }}
++      </time>
+       <span
+         v-if="props.source"
+         :class="[SOURCE_TAG_CLASS, props.source.isModule && MODULE_TAG_CLASS]"
+diff --git a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+index df4bf3f6cc8116a53d2ae48e608f4f255d41449e..69e57ed2fa23595960c14878211afa1e1ef6ef77 100644
+--- a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+@@ -114,6 +114,9 @@ it("lists the feed under day headings and lists it again after a change", async
+       (row) => row.querySelector("button")?.textContent,
+     ),
+   ).toEqual(["Deploy", "Invoice"]);
++  expect(container.querySelector("time")?.title).toMatch(
++    /^\d{1,2} \w+ \d{4}, \d{2}:\d{2}$/,
++  );
+   action(0, "mark_read");
+   await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+   expect(authFetch).toHaveBeenCalledWith(`${BASE}/mark-read/n1`, {
+diff --git a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+index e995119ccf0db5a8711cea300ea2b5f9bb67d006..0942eeabd16f79aa94f0b759f265c6d9e311ee9d 100644
+--- a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+@@ -258,6 +258,9 @@ it("keeps the count when opened and closed: opening marks nothing", async () =>
+   await mountPopover();
+ 
+   await openPopover();
++  const time = host.querySelector("time");
++  expect(time?.dateTime).toBe(UNREAD_NOTIFICATION.createdAt);
++  expect(time?.title).toMatch(/^Oct \d, 2026, \d{1,2}:\d{2}\s[AP]M$/);
+   expect(badgeText()).toBe(String(UNREAD_COUNT));
+   expect(host.querySelector(".bg-primary")).not.toBeNull();
+ 

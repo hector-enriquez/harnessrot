@@ -1,0 +1,87 @@
+diff --git a/src/connectors/__tests__/sqlite.integration.test.ts b/src/connectors/__tests__/sqlite.integration.test.ts
+index 8d929fdaf6522bbb5a469ceec32bfd7d83b40da4..2455115e12679045926fce5eb2ed6cf67f48cb11 100644
+--- a/src/connectors/__tests__/sqlite.integration.test.ts
++++ b/src/connectors/__tests__/sqlite.integration.test.ts
+@@ -388,6 +388,28 @@ describe("SQLite Connector Integration Tests", () => {
+         expect(Number(age.resultSets[0].rows[0].age)).toBe(22);
+       };
+ 
++      const expectCteWriteCounts = async () => {
++        const { resultSets } = await sqliteTest.connector.executeSQL(
++          `CREATE TABLE cte_dml (a INTEGER PRIMARY KEY, b INTEGER);
++           WITH c AS (SELECT 1 AS a UNION ALL SELECT 2) INSERT INTO cte_dml(a) SELECT a FROM c;
++           WITH c AS (SELECT 1 AS a) /* tag */ UPDATE cte_dml SET b = 5 WHERE a IN (SELECT a FROM c);
++           WITH c(a) AS (SELECT 2) REPLACE INTO cte_dml(a, b) SELECT a, 6 FROM c;
++           WITH c AS (SELECT 3 AS a) INSERT INTO cte_dml(a) SELECT a FROM c RETURNING a;
++           WITH c AS (SELECT a FROM cte_dml) SELECT count(*) replace FROM c;
++           WITH c AS (SELECT a FROM cte_dml) DELETE FROM cte_dml WHERE a IN (SELECT a FROM c);
++           DROP TABLE cte_dml`,
++          {}
++        );
++        expect(resultSets.map((rs) => rs.rowCount)).toEqual([0, 2, 1, 1, 1, 1, 3, 0]);
++        expect(resultSets.map((rs) => rs.rows.length)).toEqual([0, 0, 0, 0, 1, 1, 0, 0]);
++        expect(Number(resultSets[4].rows[0].a)).toBe(3);
++        expect(Number(resultSets[5].rows[0].replace)).toBe(3);
++      };
++
++      it("should report affected rows for CTE-prefixed writes", async () => {
++        await expectCteWriteCounts();
++      });
++
+       it("should return the rows of INSERT / UPDATE / DELETE ... RETURNING, single and batched", async () => {
+         await expectReturningRows("native");
+       });
+@@ -408,6 +430,7 @@ describe("SQLite Connector Integration Tests", () => {
+             "undefined"
+           );
+           await expectReturningRows("fallback");
++          await expectCteWriteCounts();
+ 
+           // A word inside a string, comment or quoted identifier is not the keyword
+           const plain = await sqliteTest.connector.executeSQL(
+diff --git a/src/connectors/sqlite/index.ts b/src/connectors/sqlite/index.ts
+index e5bcfb6a8618c8843dd90a38a92bdaabd77acb37..159b5c59b937bf04647b39d0827c7a90b9bd4399 100644
+--- a/src/connectors/sqlite/index.ts
++++ b/src/connectors/sqlite/index.ts
+@@ -522,27 +522,36 @@ export class SQLiteConnector implements Connector {
+       return true;
+     }
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
++    if (this.isDMLStatement(statement)) {
++      return /\breturning\b/.test(stripped);
++    }
+     return (
+       stripped.startsWith("select") ||
+       stripped.startsWith("with") ||
+       stripped.startsWith("explain") ||
+       stripped.startsWith("analyze") ||
+-      stripped.startsWith("pragma") ||
+-      (/^(?:insert|update|delete|replace)\b/.test(stripped) && /\breturning\b/.test(stripped))
++      stripped.startsWith("pragma")
+     );
+   }
+ 
+   /**
+-   * Check if a stripped SQL statement is a Data Manipulation Language (DML)
+-   * statement (INSERT, UPDATE, DELETE, REPLACE) without RETURNING.
++   * Check if a SQL statement is a Data Manipulation Language (DML) statement
++   * (INSERT, UPDATE, DELETE, REPLACE), including one introduced by a CTE.
+    * DDL (CREATE, DROP, ALTER) and other statements are not DML.
+    *
++   * SQLite allows no DML inside a CTE body, so after WITH the verb can only
++   * follow the `)` closing the last CTE. REPLACE needs its INTO there, because
++   * `count(*) replace` is a valid column alias.
++   *
+    * This is needed because SQLite's `sqlite3_changes()` is connection-level
+    * and retains the stale count from previous DML operations across DDL calls.
+    */
+   private isDMLStatement(statement: string): boolean {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+-    return /^(?:insert|update|delete|replace)\b/.test(stripped);
++    return (
++      /^(?:insert|update|delete|replace)\b/.test(stripped) ||
++      /^with\b[\s\S]*\)\s*(?:insert|update|delete|replace\s+into)\b/.test(stripped)
++    );
+   }
+ 
+   async executeSQL(sql: string, options: ExecuteOptions, parameters?: any[]): Promise<SQLResult> {

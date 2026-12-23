@@ -1,0 +1,263 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..c0f1ab526e76494b5de41c316dd038222bfe9bd5 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -1835,6 +1835,124 @@ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts
+ });
+ 
+ describe('OpenAPIValidator', () => {
++  describe('.compileSchema', () => {
++    const compile = (schema: unknown) => OpenAPIValidator.compileSchema(new Ajv({ strict: false }), schema);
++
++    // dereferencing a $ref with siblings creates a new schema object which shares its keyword values with the target
++    const style = {
++      type: 'object',
++      additionalProperties: false,
++      required: ['foo'],
++      properties: { foo: { type: 'string' }, kind: { enum: ['a', 'b'] } },
++    };
++
++    test('handles schemas sharing keyword values', () => {
++      const validate = compile({
++        type: 'object',
++        properties: {
++          active: { description: 'Active style.', ...style },
++          default: { description: 'Default style.', ...style },
++        },
++      });
++
++      expect(validate({ active: { foo: 'a' }, default: { foo: 'b', kind: 'a' } })).toBe(true);
++      expect(validate({ default: { foo: 1 } })).toBe(false);
++      expect(validate({ default: {} })).toBe(false);
++      expect(validate({ default: { foo: 'b', kind: 'c' } })).toBe(false);
++      expect(validate({ default: { foo: 'b', $ref: 'c' } })).toBe(false);
++      expect((validate.schema as any).properties.default).toEqual({
++        ...style,
++        description: 'Default style.',
++        properties: {
++          foo: { $ref: '#/properties/active/properties/foo' },
++          kind: { $ref: '#/properties/active/properties/kind' },
++        },
++      });
++    });
++
++    test('replaces repeated schema objects with a $ref', () => {
++      const validate = compile({ type: 'object', properties: { active: style, default: style } });
++
++      expect((validate.schema as any).properties).toEqual({
++        active: style,
++        default: { $ref: '#/properties/active' },
++      });
++      expect(validate({ default: { foo: 1 } })).toBe(false);
++    });
++
++    test('handles properties named like schema keywords', () => {
++      const properties = { properties: { type: 'string' }, enum: { type: 'number' } };
++      const validate = compile({ properties: { a: { title: 'a', properties }, b: { title: 'b', properties } } });
++
++      expect(validate({ b: { properties: 'x', enum: 1 } })).toBe(true);
++      expect(validate({ b: { properties: 1 } })).toBe(false);
++      expect(validate({ b: { enum: 'x' } })).toBe(false);
++    });
++
++    test.each(['a/b', 'a~b', '100%', 'a b', 'ä#?'])('handles repeated schemas in a property named %j', (name) => {
++      const properties = { [name]: { type: 'string' } };
++      const validate = compile({ properties: { a: { title: 'a', properties }, b: { title: 'b', properties } } });
++
++      expect(validate({ b: { [name]: 'x' } })).toBe(true);
++      expect(validate({ b: { [name]: 1 } })).toBe(false);
++    });
++
++    test('handles cycles through shared properties', () => {
++      const properties: any = { name: { type: 'string' } };
++      properties.child = { description: 'Child node', type: 'object', properties };
++      const validate = compile({ type: 'object', properties });
++
++      expect(validate({ child: { child: { name: 'x' } } })).toBe(true);
++      expect(validate({ child: { child: { name: 1 } } })).toBe(false);
++    });
++
++    test('does not replace repeated data values with a $ref', () => {
++      const value = { foo: 'bar' };
++      const validate = compile({ properties: { a: { const: value }, b: { enum: [value] } } });
++
++      expect(validate({ a: value, b: value })).toBe(true);
++      expect(validate({ b: { $ref: '#/properties/a/const' } })).toBe(false);
++    });
++  });
++
++  test('validates request bodies with $refs that have a description', async () => {
++    const definition: any = await dereference({
++      ...meta,
++      paths: {
++        '/styles': {
++          post: {
++            operationId: 'createStyles',
++            requestBody: {
++              content: {
++                'application/json': {
++                  schema: {
++                    type: 'object',
++                    properties: {
++                      active: { $ref: '#/components/schemas/Style', description: 'Active style.' },
++                      default: { $ref: '#/components/schemas/Style', description: 'Default style.' },
++                    },
++                  },
++                },
++              },
++            },
++            responses: { 200: { description: 'ok' } },
++          },
++        },
++      },
++      components: {
++        schemas: {
++          Style: { type: 'object', additionalProperties: false, properties: { foo: { type: 'string' } } },
++        },
++      },
++    });
++    const validator = new OpenAPIValidator({ definition });
++    const validate = (body: unknown) =>
++      validator.validateRequest({ path: '/styles', method: 'post', headers: {}, body }, 'createStyles');
++
++    expect(validate({ active: { foo: 'a' }, default: { foo: 'b' } }).valid).toBe(true);
++    expect(validate({ default: { foo: 1 } }).valid).toBe(false);
++  });
++
+   describe('customizeAjv', () => {
+     describe('using custom formats', () => {
+       const paths: OpenAPIV3_1.PathsObject = {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..4edbc88f690b036024829a1a6da98c1c2bed3d74 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -115,6 +115,31 @@ const defaultFormats: Record<string, FormatDefinition<any>> = {
+   },
+ };
+ 
++// JSON schema keywords whose value is a map of names to schemas
++const schemaMapKeywords = new Set([
++  'properties',
++  'patternProperties',
++  'dependentSchemas',
++  'dependencies',
++  'definitions',
++  '$defs',
++]);
++
++// JSON schema and OAS keywords whose value is plain data and never contains schemas
++const dataKeywords = new Set([
++  'const',
++  'default',
++  'dependentRequired',
++  'discriminator',
++  'enum',
++  'example',
++  'examples',
++  'externalDocs',
++  'required',
++  'type',
++  'xml',
++]);
++
+ /**
+  * Class that handles JSON schema validation
+  *
+@@ -516,62 +541,49 @@ export class OpenAPIValidator<D extends Document = Document> {
+   }
+ 
+   /**
+-   * Produces a deep clone which replaces object reference cycles with JSONSchema refs.
++   * Produces a deep clone of a JSON schema which replaces repeated references to the same schema object with JSONSchema refs.
+    * This function is based on [cycle.js]{@link https://github.com/douglascrockford/JSON-js/blob/master/cycle.js}, which was referred by
+    * the [MDN]{@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value}.
+-   * @param object An object for which to remove cycles
++   *
++   * A `$ref` is only meaningful in place of a schema. Dereferencing a `$ref` with sibling keywords, such as `description`,
++   * creates distinct schemas sharing the same keyword values (e.g. the same `properties` object), so those are always copied.
++   *
++   * @param schema The schema for which to remove cycles
+    */
+-  private static decycle(object: any): any {
+-    const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
+-      // The derez function recurses through the object, producing the deep copy.
+-
+-      let oldPath; // The path of an earlier occurance of value
+-      let nu: any; // The new object or array
+-
+-      // typeof null === "object", so go on if this value is really an object but not
+-      // one of the weird builtin objects.
+-
+-      if (
+-        typeof value === 'object' &&
+-        value !== null &&
+-        !(value instanceof Boolean) &&
+-        !(value instanceof Date) &&
+-        !(value instanceof Number) &&
+-        !(value instanceof RegExp) &&
+-        !(value instanceof String)
+-      ) {
+-        // If the value is an object or array, look to see if we have already
+-        // encountered it. If so, return a {"$ref":PATH} object. This uses an
+-        // ES6 WeakMap.
+-
+-        oldPath = objects.get(value);
+-        if (oldPath !== undefined) {
+-          return { $ref: oldPath };
+-        }
++  private static decycle(schema: any): any {
++    const paths = new WeakMap<object, string>(); // schema object to path mappings
+ 
+-        // Otherwise, accumulate the unique value and its path.
++    const childPath = (path: string, name: string) =>
++      `${path}/${encodeURIComponent(name.replace(/~/g, '~0').replace(/\//g, '~1'))}`;
+ 
+-        objects.set(value, path);
++    // Copies a schema, or replaces it with a $ref if it already occurs elsewhere
++    const copySchema = (value: any, path: string): any => {
++      if (Array.isArray(value)) {
++        return value.map((element, i) => copySchema(element, `${path}/${i}`));
++      }
++      if (!_.isPlainObject(value)) {
++        return value;
++      }
+ 
+-        // If it is an array, replicate the array.
++      const existingPath = paths.get(value);
++      if (existingPath !== undefined) {
++        return { $ref: existingPath };
++      }
++      paths.set(value, path);
+ 
+-        if (Array.isArray(value)) {
+-          nu = [];
+-          value.forEach((element, i) => {
+-            nu[i] = derez(element, path + '/' + i);
+-          });
+-        } else {
+-          // If it is an object, replicate the object.
+-          nu = {};
+-          Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
+-          });
++      return _.mapValues(value, (keywordValue, keyword) => {
++        const keywordPath = childPath(path, keyword);
++        if (dataKeywords.has(keyword)) {
++          return _.cloneDeep(keywordValue);
+         }
+-        return nu;
+-      }
+-      return value;
+-    })(object, '#');
++        if (schemaMapKeywords.has(keyword) && _.isPlainObject(keywordValue)) {
++          return _.mapValues(keywordValue, (subSchema, name) => copySchema(subSchema, childPath(keywordPath, name)));
++        }
++        return copySchema(keywordValue, keywordPath);
++      });
++    };
++
++    return copySchema(schema, '#');
+   }
+ 
+   /**

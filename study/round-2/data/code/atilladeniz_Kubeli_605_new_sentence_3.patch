@@ -1,0 +1,81 @@
+diff --git a/src/lib/hooks/__tests__/useShell.test.ts b/src/lib/hooks/__tests__/useShell.test.ts
+index 5877492b0adc8b5201e0c5707d1e824326e27f75..7cd5f34af6a4ef0c086733a8700e65a2ee4aa868 100644
+--- a/src/lib/hooks/__tests__/useShell.test.ts
++++ b/src/lib/hooks/__tests__/useShell.test.ts
+@@ -18,6 +18,7 @@ jest.mock("../../tauri/commands", () => ({
+ 
+ describe("useShell Closed events", () => {
+   let emit: (event: { payload: ShellEvent }) => void;
++  const unlisten = jest.fn();
+ 
+   beforeEach(() => {
+     jest.clearAllMocks();
+@@ -25,7 +26,7 @@ describe("useShell Closed events", () => {
+     (shellStart as jest.Mock).mockResolvedValue(undefined);
+     (listen as jest.Mock).mockImplementation((_event, handler) => {
+       emit = handler;
+-      return Promise.resolve(jest.fn());
++      return Promise.resolve(unlisten);
+     });
+   });
+ 
+@@ -85,4 +86,19 @@ describe("useShell Closed events", () => {
+ 
+     expect(result.current.error).toBeNull();
+   });
++
++  // Regression: the old listener survived a reconnect, duplicating all output.
++  it("removes the previous listener when reconnecting", async () => {
++    const result = await connected(jest.fn());
++
++    act(() => {
++      emit({ payload: { type: "Closed", data: { session_id: "s1", reason: null } } });
++    });
++    await act(async () => {
++      await result.current.connect();
++    });
++
++    expect(listen).toHaveBeenCalledTimes(2);
++    expect(unlisten).toHaveBeenCalledTimes(1);
++  });
+ });
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..cc6a9b019e66655a6fa0ecde1d44c0c66d0feab1 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -69,10 +69,11 @@ export function useNodeShell(
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
++    }
++    // The listener outlives a "Closed" event, which already cleared the session ID
++    if (unlistenRef.current) {
++      unlistenRef.current();
++      unlistenRef.current = null;
+     }
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..7c6897d5efdb740daf10d378dc17d8e311817d37 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -98,10 +98,11 @@ export function useShell(
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
++      }
++      // The listener outlives a "Closed" event, which already cleared the session ID
++      if (unlistenRef.current) {
++        unlistenRef.current();
++        unlistenRef.current = null;
+       }
+ 
+       // Use override or generate new session ID

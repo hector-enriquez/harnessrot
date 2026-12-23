@@ -1,0 +1,246 @@
+diff --git a/README.md b/README.md
+index 4d93944fb0d0f28d7888735b7792467d16cee537..1fc4f22e236fb12b261d48c04be68cd791e49f44 100644
+--- a/README.md
++++ b/README.md
+@@ -111,12 +111,13 @@ interface HeaderMapping {
+ }
+ ```
+ 
+-| #   | Property  | Type                          | Requirement | Default      | Description                                                                 |
+-| --- | --------- | ----------------------------- | ----------- | ------------ | --------------------------------------------------------------------------- |
+-| 1   | data      | `Record<string, any>[]`       | required    |              | array of objects                                                            |
+-| 2   | filename  | `string`                      | optional    | "export.csv" | The filename. The .csv extention will be added if not included in file name |
+-| 3   | delimiter | `string`                      | optional    | ","          | fields separator                                                            |
+-| 4   | headers   | `string[]`, `HeaderMapping[]` | optional    |              | provided data object keys                                                   |
++| #   | Property    | Type                          | Requirement | Default      | Description                                                                 |
++| --- | ----------- | ----------------------------- | ----------- | ------------ | --------------------------------------------------------------------------- |
++| 1   | data        | `Record<string, any>[]`       | required    |              | array of objects                                                            |
++| 2   | filename    | `string`                      | optional    | "export.csv" | The filename. The .csv extention will be added if not included in file name |
++| 3   | delimiter   | `string`                      | optional    | ","          | fields separator                                                            |
++| 4   | headers     | `string[]`, `HeaderMapping[]` | optional    |              | provided data object keys                                                   |
++| 5   | omitHeaders | `boolean`                     | optional    | false        | leave the header row out; `headers` still picks and orders the columns      |
+ 
+ ## Migration from version 1.x to 2.x
+ 
+diff --git a/src/generate.ts b/src/generate.ts
+index 2f7fa7b90b7c88c5c2e269bfacb11d7a49993056..edc9d0186aa28d18a648144449c1966cdafaa26a 100644
+--- a/src/generate.ts
++++ b/src/generate.ts
+@@ -49,14 +49,17 @@ export const csvGenerate = (
+   data: any[],
+   headers: string[] | HeaderMapping[] | undefined,
+   delimiter: string,
++  omitHeaders = false,
+ ) => {
+   const headerKeys = headers ?? getAllUniqueKeys(data);
+-  const headerRow = headerKeys.map((header) =>
+-    quoteField(typeof header === "string" ? header : header.label, delimiter),
+-  );
+   const csv = data.map((row) => csvGenerateRow(row, headerKeys, delimiter));
+ 
+-  csv.unshift(headerRow.join(delimiter));
++  if (!omitHeaders) {
++    const headerRow = headerKeys.map((header) =>
++      quoteField(typeof header === "string" ? header : header.label, delimiter),
++    );
++    csv.unshift(headerRow.join(delimiter));
++  }
+ 
+   return csv.join("\r\n");
+ };
+diff --git a/src/index.ts b/src/index.ts
+index 17a91dcbbfe6a793b4b48efe8e04c8955a94c40e..22f0e6d583c8c51d2e3dc832b3bc03a23fdac39a 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -10,6 +10,8 @@ interface CsvDownloadProps {
+   /** Cell delimiter to use. Defaults to comma for RFC-4180 compliance. */
+   delimiter?: string;
+   headers?: string[] | HeaderMapping[];
++  /** Leave the header row out of the file. Defaults to false. */
++  omitHeaders?: boolean;
+ }
+ 
+ const CSV_FILE_TYPE = "text/csv;charset=utf-8;";
+@@ -19,10 +21,11 @@ const csvDownload = ({
+   filename = "export.csv",
+   delimiter = ",",
+   headers,
++  omitHeaders = false,
+ }: CsvDownloadProps): void => {
+   const formattedFilename = getFilename(filename);
+ 
+-  const csvAsString = csvGenerate(data, headers, delimiter);
++  const csvAsString = csvGenerate(data, headers, delimiter, omitHeaders);
+ 
+   triggerCsvDownload(csvAsString, formattedFilename);
+ };
+diff --git a/test/generate.spec.ts b/test/generate.spec.ts
+index 6b7c002ebf72cee6d283094a5acd432a9a1f1fbf..42dd59d7eeb9afd7873b087f72ce4659f9a49f72 100644
+--- a/test/generate.spec.ts
++++ b/test/generate.spec.ts
+@@ -166,3 +166,77 @@ describe("csvGenerate", () => {
+     expect(csvGenerate(mockData, ["Name, full"], ",")).toEqual(expectedCsv);
+   });
+ });
++
++describe("csvGenerate header row", () => {
++  const data = [
++    { id: 1, name: "Doe, Jane" },
++    { id: 2, name: "Alice" },
++  ];
++  const headers: HeaderMapping[] = [
++    { key: "name", label: "Name" },
++    { key: "id", label: "ID" },
++  ];
++
++  test("is written by default with a HeaderMapping list", () => {
++    expect(csvGenerate(data, headers, ",")).toEqual(
++      `Name,ID\r\n"Doe, Jane",1\r\nAlice,2`
++    );
++  });
++
++  test("is written by default with headers undefined", () => {
++    expect(csvGenerate(data, undefined, ",")).toEqual(
++      `id,name\r\n1,"Doe, Jane"\r\n2,Alice`
++    );
++  });
++
++  test("is written by default with empty data", () => {
++    expect(csvGenerate([], headers, ",")).toEqual(`Name,ID`);
++    expect(csvGenerate([], undefined, ",")).toEqual("");
++  });
++
++  test("is written when omitHeaders is false", () => {
++    expect(csvGenerate(data, headers, ",", false)).toEqual(
++      `Name,ID\r\n"Doe, Jane",1\r\nAlice,2`
++    );
++    expect(csvGenerate(data, undefined, ",", false)).toEqual(
++      `id,name\r\n1,"Doe, Jane"\r\n2,Alice`
++    );
++    expect(csvGenerate([], headers, ",", false)).toEqual(`Name,ID`);
++  });
++
++  test("is left out of a single row when omitHeaders is true", () => {
++    expect(
++      csvGenerate(
++        [{ id: 1, name: "Doe, Jane" }],
++        [
++          { key: "id", label: "ID" },
++          { key: "name", label: "Name" },
++        ],
++        ",",
++        true
++      )
++    ).toEqual(`1,"Doe, Jane"`);
++  });
++
++  test("is left out when omitHeaders is true, and headers still order the columns", () => {
++    expect(csvGenerate(data, headers, ",", true)).toEqual(
++      `"Doe, Jane",1\r\nAlice,2`
++    );
++  });
++
++  test("is left out when omitHeaders is true, and headers still pick the columns", () => {
++    expect(csvGenerate(data, ["name"], ",", true)).toEqual(
++      `"Doe, Jane"\r\nAlice`
++    );
++  });
++
++  test("is left out when omitHeaders is true with headers undefined", () => {
++    expect(csvGenerate(data, undefined, ",", true)).toEqual(
++      `1,"Doe, Jane"\r\n2,Alice`
++    );
++  });
++
++  test("is left out when omitHeaders is true with empty data", () => {
++    expect(csvGenerate([], headers, ",", true)).toEqual("");
++  });
++});
+diff --git a/test/index.spec.ts b/test/index.spec.ts
+index 4dd38c01a3ae34cd8278de09460afe7bd1961771..528a822b6e55bb6d964d8cbecee74df1e38f2542 100644
+--- a/test/index.spec.ts
++++ b/test/index.spec.ts
+@@ -152,3 +152,83 @@ describe("csvDownload", () => {
+ 
+   });
+ });
++
++describe("csvDownload header row", () => {
++  const byteOrderMark = [0xef, 0xbb, 0xbf];
++  const data = [
++    { id: 1, name: "Doe, Jane" },
++    { id: 2, name: "Alice" },
++  ];
++  const headers: HeaderMapping[] = [
++    { key: "name", label: "Name" },
++    { key: "id", label: "ID" },
++  ];
++  let capturedBlob: Blob;
++
++  beforeEach(() => {
++    global.URL.createObjectURL = (blob: Blob) => {
++      capturedBlob = blob;
++      return "test/url";
++    };
++  });
++
++  // FileReader.readAsText strips the byte order mark, so read the raw bytes to see it.
++  const getBlobBytes = async (blob: Blob): Promise<number[]> => {
++    const fileReader = new FileReader();
++    return new Promise((resolve) => {
++      fileReader.onload = () => {
++        resolve(
++          Array.from(new Uint8Array(fileReader.result as ArrayBuffer))
++        );
++      };
++      fileReader.readAsArrayBuffer(blob);
++    });
++  };
++
++  test("is written by default with a HeaderMapping list", async () => {
++    csvDownload({ data, headers });
++    expect(await getBlobAsText(capturedBlob)).toEqual(
++      `Name,ID\r\n"Doe, Jane",1\r\nAlice,2`
++    );
++  });
++
++  test("is written by default with headers undefined", async () => {
++    csvDownload({ data });
++    expect(await getBlobAsText(capturedBlob)).toEqual(
++      `id,name\r\n1,"Doe, Jane"\r\n2,Alice`
++    );
++  });
++
++  test("is written by default with empty data", async () => {
++    csvDownload({ data: [], headers });
++    expect(await getBlobAsText(capturedBlob)).toEqual(`Name,ID`);
++    csvDownload({ data: [] });
++    expect(await getBlobBytes(capturedBlob)).toEqual(byteOrderMark);
++  });
++
++  test("is written when omitHeaders is false", async () => {
++    csvDownload({ data, headers, omitHeaders: false });
++    expect(await getBlobAsText(capturedBlob)).toEqual(
++      `Name,ID\r\n"Doe, Jane",1\r\nAlice,2`
++    );
++  });
++
++  test("is left out when omitHeaders is true with a HeaderMapping list", async () => {
++    csvDownload({ data, headers, omitHeaders: true });
++    expect(await getBlobAsText(capturedBlob)).toEqual(
++      `"Doe, Jane",1\r\nAlice,2`
++    );
++  });
++
++  test("is left out when omitHeaders is true with headers undefined", async () => {
++    csvDownload({ data, omitHeaders: true });
++    expect(await getBlobAsText(capturedBlob)).toEqual(
++      `1,"Doe, Jane"\r\n2,Alice`
++    );
++  });
++
++  test("leaves only the byte order mark when omitHeaders is true with empty data", async () => {
++    csvDownload({ data: [], headers, omitHeaders: true });
++    expect(await getBlobBytes(capturedBlob)).toEqual(byteOrderMark);
++  });
++});

@@ -1,0 +1,50 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..66ed12a62eb718b54ac1c6e2493ce8b7ae9a7ff5 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -28,7 +28,13 @@ function getWebRequestHeaders(event: ContentEvent): Headers | undefined {
+ export const eventFetch: ContentFetch = <T>(event: ContentEvent | undefined, url: string, options: ContentFetchOptions) => {
+   const fetchOptions = options as NonNullable<Parameters<typeof $fetch>[1]>
+   const $eventFetch = event && !getWebRequestHeaders(event) ? (event as H3Event).$fetch : undefined
+-  return ($eventFetch ? $eventFetch(url, fetchOptions) : $fetch(url, fetchOptions)) as Promise<T>
++  if ($eventFetch) {
++    // Keep the `undefined` headers, they override the incoming ones that `event.$fetch` merges in
++    return $eventFetch(url, fetchOptions) as Promise<T>
++  }
++  // `$fetch` would send an `undefined` header as the text "undefined"
++  const headers = Object.entries(options.headers).filter((entry): entry is [string, string] => entry[1] !== undefined)
++  return $fetch(url, { ...fetchOptions, headers }) as Promise<T>
+ }
+ 
+ function getRequestHeaders(event: ContentEvent): Record<string, string | undefined> {
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..91ea00dd75648b4aab4903a5b1914a6e6d678b9d 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -1,5 +1,6 @@
+ import { describe, it, expect, vi, beforeEach } from 'vitest'
+ import type { H3Event } from 'h3'
++import { registerEndpoint } from '@nuxt/test-utils/runtime'
+ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
+@@ -60,4 +61,19 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it.each([
++    ['without an event', undefined, {}],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, { authorization: 'Bearer token' }],
++  ])('does not send undefined headers as text %s', async (_, event, forwarded) => {
++    let sent: Record<string, string> = {}
++    const unregister = registerEndpoint('/__nuxt_content/test/sql_dump.txt', (event) => {
++      sent = Object.fromEntries(event.headers)
++      return ''
++    })
++    await fetchDatabase(event, 'test').finally(unregister)
++
++    expect(sent).toMatchObject({ 'content-type': 'text/plain', ...forwarded })
++    expect(Object.values(sent)).not.toContain('undefined')
++  })
+ })

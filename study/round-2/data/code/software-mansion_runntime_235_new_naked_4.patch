@@ -1,0 +1,214 @@
+diff --git a/eslint.config.js b/eslint.config.js
+index 9dc09f225c6924a6ce2dd81f34afc70bbd26deba..6a3320548976419dad1cfbfd148a51161c3f29d5 100644
+--- a/eslint.config.js
++++ b/eslint.config.js
+@@ -30,5 +30,20 @@ export default tseslint.config(
+       'prefer-const': ['error', { destructuring: 'all' }],
+     },
+   },
++  {
++    // The library also runs where this ES2025 global is missing. Tests and
++    // benchmarks run in Node and Chromium, so they may use it.
++    files: ['packages/runntime/src/**'],
++    rules: {
++      'no-restricted-globals': [
++        'error',
++        {
++          name: 'Float16Array',
++          message:
++            "React Native's Hermes and older WebGPU browsers lack it. Use the conversions in core/weights/convert.ts.",
++        },
++      ],
++    },
++  },
+   prettier, // must be last — disables formatting rules
+ );
+diff --git a/packages/runntime/src/core/weights/convert.ts b/packages/runntime/src/core/weights/convert.ts
+index f218c602753ca3000556d536d8d6aca95b125ca3..d0fc8c5c0fd0c2fd8296d9be1c0ba4d82c812bd0 100644
+--- a/packages/runntime/src/core/weights/convert.ts
++++ b/packages/runntime/src/core/weights/convert.ts
+@@ -37,8 +37,25 @@ export function f16BitsToF32(bits: number): number {
+   return sign * (1 + mant / 1024) * 2 ** (exp - 15);
+ }
+ 
++let f16Table: Float32Array | undefined;
++
++/** The f32 value of each of the 65,536 f16 bit patterns, built on first use. */
++function f16ValueTable(): Float32Array {
++  if (!f16Table) {
++    f16Table = new Float32Array(0x10000);
++    for (let bits = 0; bits < f16Table.length; bits++) f16Table[bits] = f16BitsToF32(bits);
++  }
++  return f16Table;
++}
++
++/** Looks each value up in a table: on V8 as fast as a native Float16Array,
++ *  which React Native's Hermes and older browsers lack, and about 10× faster
++ *  than calling f16BitsToF32 per value. */
+ export function f16ToF32(src: Uint16Array): Float32Array {
+-  return new Float32Array(new Float16Array(src.buffer, src.byteOffset, src.length));
++  const table = f16ValueTable();
++  const out = new Float32Array(src.length);
++  for (let i = 0; i < src.length; i++) out[i] = table[src[i]!]!;
++  return out;
+ }
+ 
+ const f16Scratch = new DataView(new ArrayBuffer(4));
+@@ -70,33 +87,16 @@ export function f32ToF16Bits(value: number): number {
+   return sign | (e << 10) | (mant >>> 13);
+ }
+ 
+-/** f16 bit patterns without the sign bit: the largest finite value (65504),
+- *  infinity and the quiet NaN. */
+-const F16_MAX_BITS = 0x7bff;
+-const F16_INF_BITS = 0x7c00;
+-const F16_NAN_BITS = 0x7e00;
+-
+-/** The largest finite f16. */
+-const F16_MAX = 65504;
+-
+-/** Same bits as f32ToF16Bits on every value: Float16Array rounds to nearest
+- *  even, and one pass over the few results at or past the f16 max clamps a
+- *  finite overflow to ±65504 instead of ±Inf and makes every NaN quiet. */
++/** f32ToF16Bits over an array, counting the finite values it clamped to
++ *  ±65504. */
+ export function f32ArrayToF16Bits(src: Float32Array): { data: Uint16Array; clamped: number } {
+-  const data = new Uint16Array(new Float16Array(src).buffer);
++  const data = new Uint16Array(src.length);
+   let clamped = 0;
+-  for (let i = 0; i < data.length; i++) {
+-    const bits = data[i]!;
+-    const magnitude = bits & 0x7fff;
+-    if (magnitude < F16_MAX_BITS) continue;
+-    if (magnitude > F16_INF_BITS) {
+-      data[i] = (bits & 0x8000) | F16_NAN_BITS;
+-      continue;
+-    }
+-    const size = Math.abs(src[i]!);
+-    if (size <= F16_MAX || size === Infinity) continue;
+-    data[i] = (bits & 0x8000) | F16_MAX_BITS;
+-    clamped++;
++  for (let i = 0; i < src.length; i++) {
++    const value = src[i]!;
++    const bits = f32ToF16Bits(value);
++    data[i] = bits;
++    if ((bits & 0x7fff) === 0x7bff && Math.abs(value) > 65504) clamped++;
+   }
+   return { data, clamped };
+ }
+diff --git a/packages/runntime/test/core/weights/convert.test.ts b/packages/runntime/test/core/weights/convert.test.ts
+index 2d0a542fdd4fd6bbfb436422004a2496ddd018e0..d45349fd506291d9b2a5ea393718bb0c69cec1be 100644
+--- a/packages/runntime/test/core/weights/convert.test.ts
++++ b/packages/runntime/test/core/weights/convert.test.ts
+@@ -1,4 +1,4 @@
+-import { describe, expect, it } from 'vitest';
++import { afterEach, describe, expect, it, vi } from 'vitest';
+ import {
+   bf16ToF16Bits,
+   bf16ToF32,
+@@ -157,14 +157,15 @@ describe('array conversions', () => {
+   });
+ });
+ 
+-describe('f16ToF32 against the f16 formula', () => {
++describe('f16ToF32 against a native Float16Array', () => {
+   it('decodes all 65,536 bit patterns', () => {
+     const bits = Uint16Array.from({ length: 0x10000 }, (_, i) => i);
+     const got = f16ToF32(bits);
++    const want = new Float16Array(bits.buffer);
+     const mismatches: number[] = [];
+     for (let i = 0; i < bits.length; i++) {
+       // Object.is tells -0 from 0 and treats NaN as equal to NaN.
+-      if (!Object.is(got[i], Math.fround(f16BitsToF32(i)))) mismatches.push(i);
++      if (!Object.is(got[i], want[i])) mismatches.push(i);
+     }
+     expect(mismatches).toEqual([]);
+   });
+@@ -176,16 +177,22 @@ describe('f16ToF32 against the f16 formula', () => {
+   });
+ });
+ 
+-/** f32ArrayToF16Bits as one f32ToF16Bits call per value: the reference the
+- *  Float16Array version has to match bit for bit. */
+-function f32ArrayToF16BitsPerValue(src: Float32Array): { data: Uint16Array; clamped: number } {
+-  const data = new Uint16Array(src.length);
++/** f32ArrayToF16Bits by the engine's own Float16Array, which rounds to nearest
++ *  even. Two results differ from it: a finite overflow clamps to ±65504
++ *  instead of ±Inf, and every NaN is the quiet one with its sign kept. */
++function f32ArrayToF16BitsNative(src: Float32Array): { data: Uint16Array; clamped: number } {
++  const data = new Uint16Array(new Float16Array(src).buffer);
++  const srcBits = new Uint32Array(src.buffer, src.byteOffset, src.length);
+   let clamped = 0;
+   for (let i = 0; i < src.length; i++) {
+     const value = src[i]!;
+-    const bits = f32ToF16Bits(value);
+-    data[i] = bits;
+-    if ((bits & 0x7fff) === 0x7bff && Math.abs(value) > 65504) clamped++;
++    const sign = (srcBits[i]! >>> 16) & 0x8000;
++    if (Number.isNaN(value)) {
++      data[i] = sign | F16_NAN;
++    } else if (Number.isFinite(value) && Math.abs(value) > 65504) {
++      data[i] = sign | F16_MAX;
++      clamped++;
++    }
+   }
+   return { data, clamped };
+ }
+@@ -225,15 +232,15 @@ const F32_EDGES = [
+ 
+ const f32FromBits = (bits: readonly number[]) => new Float32Array(Uint32Array.from(bits).buffer);
+ 
+-describe('f32ArrayToF16Bits against one f32ToF16Bits call per value', () => {
++describe('f32ArrayToF16Bits against a native Float16Array', () => {
+   it.each(F32_EDGES)('$name', ({ bits }) => {
+     const src = f32FromBits([bits]);
+-    expect(f32ArrayToF16Bits(src)).toEqual(f32ArrayToF16BitsPerValue(src));
++    expect(f32ArrayToF16Bits(src)).toEqual(f32ArrayToF16BitsNative(src));
+   });
+ 
+   it('all edge cases in one array', () => {
+     const src = f32FromBits(F32_EDGES.map((c) => c.bits));
+-    expect(f32ArrayToF16Bits(src)).toEqual(f32ArrayToF16BitsPerValue(src));
++    expect(f32ArrayToF16Bits(src)).toEqual(f32ArrayToF16BitsNative(src));
+   });
+ 
+   it('1,000,000 random f32 bit patterns', () => {
+@@ -244,7 +251,7 @@ describe('f32ArrayToF16Bits against one f32ToF16Bits call per value', () => {
+     );
+     const src = f32FromBits(bits);
+     const got = f32ArrayToF16Bits(src);
+-    const want = f32ArrayToF16BitsPerValue(src);
++    const want = f32ArrayToF16BitsNative(src);
+     const mismatches: number[] = [];
+     for (let i = 0; i < src.length; i++)
+       if (got.data[i] !== want.data[i]) mismatches.push(bits[i]!);
+@@ -254,6 +261,29 @@ describe('f32ArrayToF16Bits against one f32ToF16Bits call per value', () => {
+   });
+ });
+ 
++// React Native's Hermes and older WebGPU browsers have no Float16Array.
++describe('without a global Float16Array', () => {
++  const original = Object.getOwnPropertyDescriptor(globalThis, 'Float16Array')!;
++
++  afterEach(() => {
++    Object.defineProperty(globalThis, 'Float16Array', original);
++    vi.resetModules();
++  });
++
++  it('converts both ways', async () => {
++    Reflect.deleteProperty(globalThis, 'Float16Array');
++    // A fresh copy of the module, so nothing it set up earlier is reused.
++    vi.resetModules();
++    const convert = await import('../../../src/core/weights/convert.ts');
++    const bits = new Uint16Array(F16_EXACT.map((c) => c.bits));
++    const values = new Float32Array(F16_EXACT.map((c) => c.value));
++
++    expect(() => new Float16Array(1)).toThrow(ReferenceError);
++    expect(convert.f16ToF32(bits)).toEqual(values);
++    expect(convert.f32ArrayToF16Bits(values)).toEqual({ data: bits, clamped: 0 });
++  });
++});
++
+ describe('array conversion edge cases', () => {
+   it('empty inputs give empty outputs', () => {
+     const none16 = new Uint16Array(0);

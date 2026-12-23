@@ -1,0 +1,139 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..9dc76219ae7759dc2d3fb257b629ae7efd0e10d6 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -49,6 +49,56 @@ beforeAll(async () => {
+   circularRefDefinition = await dereference(circularRefPath);
+ });
+ 
++test('validates schemas using $ref with sibling keywords', async () => {
++  const definition = (await dereference({
++    ...meta,
++    paths: {
++      '/styles': {
++        post: {
++          operationId: 'createStyle',
++          responses: { 200: { description: 'ok' } },
++          requestBody: {
++            content: {
++              'application/json': {
++                schema: {
++                  type: 'object',
++                  properties: {
++                    active: { description: 'Active style.', $ref: '#/components/schemas/Style' },
++                    default: { description: 'Default style.', $ref: '#/components/schemas/Style' },
++                  },
++                },
++              },
++            },
++          },
++        },
++      },
++    },
++    components: {
++      schemas: {
++        Style: {
++          type: 'object',
++          additionalProperties: false,
++          required: ['foo'],
++          properties: {
++            foo: { enum: ['a', { b: 1 }] },
++            child: { description: 'Nested style.', $ref: '#/components/schemas/Style' },
++          },
++        },
++      },
++    },
++  })) as OpenAPIV3_1.Document;
++  const validator = new OpenAPIValidator({ definition });
++  const validate = (body: object) =>
++    validator.validateRequest({ path: '/styles', method: 'post', headers, body }).errors;
++
++  const style = { foo: { b: 1 }, child: { foo: 'a', child: { foo: 'a' } } };
++  expect(validate({ active: style, default: style })).toBeNull();
++  for (const invalid of [{}, { foo: 'c' }, { foo: 'a', bar: 1 }, { foo: 'a', child: { foo: 'a', child: {} } }]) {
++    expect(validate({ active: invalid })).toHaveLength(1);
++    expect(validate({ default: invalid })).toHaveLength(1);
++  }
++});
++
+ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts %j', (constructorOpts) => {
+   describe('.validateRequest', () => {
+     describe('path params in path base object', () => {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..dab3fed3e0b378b13d83b11275c011064c3ce872 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -115,6 +115,20 @@ const defaultFormats: Record<string, FormatDefinition<any>> = {
+   },
+ };
+ 
++// Keywords whose value is a map of names to schemas (or property lists), not a schema itself
++const mapKeywords = [
++  'properties',
++  'patternProperties',
++  'definitions',
++  '$defs',
++  'dependencies',
++  'dependentSchemas',
++  'dependentRequired',
++];
++
++// Keywords whose value is plain data that must never be replaced with a $ref
++const dataKeywords = ['enum', 'const', 'default', 'example', 'examples', 'discriminator'];
++
+ /**
+  * Class that handles JSON schema validation
+  *
+@@ -516,14 +530,15 @@ export class OpenAPIValidator<D extends Document = Document> {
+   }
+ 
+   /**
+-   * Produces a deep clone which replaces object reference cycles with JSONSchema refs.
++   * Produces a clone which replaces repeated schemas, including cycles, with JSONSchema refs.
++   * Only schemas can be replaced: a $ref in place of e.g. a `properties` map or `required` array is not a reference.
+    * This function is based on [cycle.js]{@link https://github.com/douglascrockford/JSON-js/blob/master/cycle.js}, which was referred by
+    * the [MDN]{@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value}.
+    * @param object An object for which to remove cycles
+    */
+   private static decycle(object: any): any {
+     const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
++    return (function derez(value, path, isSchema = true) {
+       // The derez function recurses through the object, producing the deep copy.
+ 
+       let oldPath; // The path of an earlier occurance of value
+@@ -541,7 +556,7 @@ export class OpenAPIValidator<D extends Document = Document> {
+         !(value instanceof RegExp) &&
+         !(value instanceof String)
+       ) {
+-        // If the value is an object or array, look to see if we have already
++        // If the value is a schema, look to see if we have already
+         // encountered it. If so, return a {"$ref":PATH} object. This uses an
+         // ES6 WeakMap.
+ 
+@@ -550,9 +565,11 @@ export class OpenAPIValidator<D extends Document = Document> {
+           return { $ref: oldPath };
+         }
+ 
+-        // Otherwise, accumulate the unique value and its path.
++        // Otherwise, accumulate the unique schema and its path.
+ 
+-        objects.set(value, path);
++        if (isSchema && !Array.isArray(value)) {
++          objects.set(value, path);
++        }
+ 
+         // If it is an array, replicate the array.
+ 
+@@ -565,7 +582,10 @@ export class OpenAPIValidator<D extends Document = Document> {
+           // If it is an object, replicate the object.
+           nu = {};
+           Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
++            nu[name] =
++              isSchema && dataKeywords.includes(name)
++                ? value[name]
++                : derez(value[name], path + '/' + name, !isSchema || !mapKeywords.includes(name));
+           });
+         }
+         return nu;

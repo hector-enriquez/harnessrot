@@ -1,0 +1,109 @@
+diff --git a/src/lib/protocol-era.ts b/src/lib/protocol-era.ts
+index 69d094d6485ac240b315352f5eb0e51cc66053ea..d867b6d197b58522b29df4ffa97f52c30c5655e0 100644
+--- a/src/lib/protocol-era.ts
++++ b/src/lib/protocol-era.ts
+@@ -28,7 +28,7 @@ import {
+  */
+ 
+ /** The first protocol revision that carries its version per request instead of negotiating one. */
+-const FIRST_MODERN_PROTOCOL_VERSION = '2026-07-28'
++export const FIRST_MODERN_PROTOCOL_VERSION = '2026-07-28'
+ 
+ /** The modern revisions this proxy can translate to, newest first. */
+ const SUPPORTED_MODERN_VERSIONS = [FIRST_MODERN_PROTOCOL_VERSION]
+diff --git a/src/lib/utils.test.ts b/src/lib/utils.test.ts
+index 076a3e78b1327e5be49216a8e9500877d6646fab..0296eb1ce904e65978add8955a139a5dd2b2dae9 100644
+--- a/src/lib/utils.test.ts
++++ b/src/lib/utils.test.ts
+@@ -3823,6 +3823,25 @@ describe('Feature: Bridging the modern surfaces a 2025-era client has never hear
+     expect(serverSent.filter((message) => message.method === 'notifications/cancelled')).toHaveLength(0)
+   })
+ 
++  it('Scenario: A client that already speaks the modern era cancels by closing the response stream too', async () => {
++    // It never sends `initialize`, so no era is negotiated: only the request itself says which it is
++    const serverSent: any[] = []
++    const transportToClient = clientTransport([])
++    const transportToServer = serverTransport(serverSent, () => undefined)
++    transportToServer.hasPerRequestStream = true
++    mcpProxy({ transportToClient, transportToServer, ignoredTools: [] })
++
++    const _meta = { 'io.modelcontextprotocol/protocolVersion': '2026-07-28' }
++    transportToClient.onmessage?.({ jsonrpc: '2.0', method: 'tools/call', id: 2, params: { name: 'slow', _meta } } as any)
++    await vi.waitFor(() => expect(serverSent).toHaveLength(1))
++    const [, options] = transportToServer.send.mock.calls[0]
++
++    transportToClient.onmessage?.({ jsonrpc: '2.0', method: 'notifications/cancelled', params: { requestId: 2 } } as any)
++
++    await vi.waitFor(() => expect(options.requestSignal?.aborted).toBe(true))
++    expect(serverSent.filter((message) => message.method === 'notifications/cancelled')).toHaveLength(0)
++  })
++
+   it('Scenario: Every later resource subscription is honoured, not just the first', async () => {
+     // The hook that reopens the stream used to be handed to the idle wait, which overwrote it and
+     // never gave it back - so a second subscribe went nowhere
+diff --git a/src/lib/utils.ts b/src/lib/utils.ts
+index bc23f33bc6b896cbdc12b131dc360543b46b307e..5cb1e1e8ae223374bc515f731c18e86dc4d91643 100644
+--- a/src/lib/utils.ts
++++ b/src/lib/utils.ts
+@@ -3,6 +3,7 @@ import {
+   Client,
+   OAuthClientProvider,
+   OAuthError,
++  PROTOCOL_VERSION_META_KEY,
+   SdkErrorCode,
+   SdkHttpError,
+   SSEClientTransport,
+@@ -14,6 +15,7 @@ import type { IssuerMetadataValidationPolicy, TokenRequestCoordinator } from './
+ import {
+   canFulfilInputRequest,
+   discoverRequest,
++  FIRST_MODERN_PROTOCOL_VERSION,
+   inputRequiredRetryParams,
+   isDroppedInModernEra,
+   isInputRequiredResult,
+@@ -1590,19 +1592,19 @@ export function mcpProxy({
+       return
+     }
+ 
+-    if (era?.era === 'modern' && message.method) {
+-      // An ordinary request is cancelled the way the modern era defines it: by closing the stream its
+-      // answer would arrive on. Forwarded instead, the notification would leave the server working.
+-      if (message.method === 'notifications/cancelled' && modernRequestAborts.has(message.params?.requestId)) {
+-        const cancelledId = message.params.requestId
+-        const abort = modernRequestAborts.get(cancelledId)!
+-        modernRequestAborts.delete(cancelledId)
+-        modernOriginals.delete(cancelledId)
+-        debugLog('Cancelling a request by closing its response stream', { id: cancelledId })
+-        abort.abort()
+-        return
+-      }
++    // An ordinary request is cancelled the way the modern era defines it: by closing the stream its
++    // answer would arrive on. Forwarded instead, the notification would leave the server working.
++    if (message.method === 'notifications/cancelled' && modernRequestAborts.has(message.params?.requestId)) {
++      const cancelledId = message.params.requestId
++      const abort = modernRequestAborts.get(cancelledId)!
++      modernRequestAborts.delete(cancelledId)
++      modernOriginals.delete(cancelledId)
++      debugLog('Cancelling a request by closing its response stream', { id: cancelledId })
++      abort.abort()
++      return
++    }
+ 
++    if (era?.era === 'modern' && message.method) {
+       // A cancellation names the id the client knows; the server is working under the id this proxy
+       // minted for the retry leg, so the notification has to be re-addressed or it cancels nothing
+       if (message.method === 'notifications/cancelled' && liveExchanges.has(message.params?.requestId)) {
+@@ -1740,9 +1742,10 @@ export function mcpProxy({
+       modernOriginals.set(message.id!, message)
+     }
+ 
+-    // Closing this request's stream is how a modern server learns that the client cancelled it
+-    const abort =
+-      era?.era === 'modern' && awaitsAnswer && transportToServer.hasPerRequestStream === true ? new AbortController() : undefined
++    // Closing this request's stream is how a modern server learns that the client cancelled it. A client
++    // that speaks the modern era itself never negotiates one here, but each of its requests names it
++    const isModern = era?.era === 'modern' || message.params?._meta?.[PROTOCOL_VERSION_META_KEY] >= FIRST_MODERN_PROTOCOL_VERSION
++    const abort = isModern && awaitsAnswer && transportToServer.hasPerRequestStream === true ? new AbortController() : undefined
+     if (abort) modernRequestAborts.set(message.id!, abort)
+     const forgetAbort = () => {
+       if (abort && modernRequestAborts.get(message.id!) === abort) modernRequestAborts.delete(message.id!)

@@ -1,0 +1,141 @@
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+index 29b3a387ee43bc113317c653693d508a349d93d7..86a00aedea4d1f344c28cd7d00c8e7a0af797dde 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+@@ -8,7 +8,10 @@ import {
+   settledRenderedBellCounts,
+   type UserNotification,
+ } from "../../../composables/notification/useNotifications";
+-import { resolveNotificationTone } from "../pages/settings/notification/notificationDisplay";
++import {
++  notificationTimeTitle,
++  resolveNotificationTone,
++} from "../pages/settings/notification/notificationDisplay";
+ import { DMS_TONE_SOLID, iconWellToneOf } from "#dms-ui/app/entries/utils/tone";
+ import DmsRowSkeleton from "#dms-ui/app/entries/components/skeleton/RowSkeleton";
+ 
+@@ -227,7 +230,12 @@ const goToNotifications = () => {
+                 }}
+               </div>
+               <div class="text-muted mt-1 text-[10px]">
+-                {{ formatRelativeTime(notification.createdAt, t, locale) }}
++                <time
++                  :datetime="notification.createdAt"
++                  :title="notificationTimeTitle(notification.createdAt, locale)"
++                >
++                  {{ formatRelativeTime(notification.createdAt, t, locale) }}
++                </time>
+               </div>
+             </template>
+ 
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+index 067dcdcbb7fda88266346f7c28f52271471c53e7..59ea1972a3562100604d06cd9d14f00100767e63 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+@@ -4,6 +4,7 @@ import {
+   MODULE_TAG_CLASS,
+   type NotificationSourceTag,
+   SOURCE_TAG_CLASS,
++  notificationTimeTitle,
+   resolveNotificationTone,
+ } from "./notificationDisplay";
+ 
+@@ -19,7 +20,7 @@ const emit = defineEmits<{
+   toggleRead: [];
+   delete: [];
+ }>();
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+ const { processI18n } = useTranslation();
+ 
+ const isUnread = computed(() => !props.notification.isRead);
+@@ -71,7 +72,12 @@ const actionLabelUi = {
+       }}
+     </template>
+     <template #meta>
+-      <time :datetime="props.notification.createdAt">{{ props.time }}</time>
++      <time
++        :datetime="props.notification.createdAt"
++        :title="notificationTimeTitle(props.notification.createdAt, locale)"
++      >
++        {{ props.time }}
++      </time>
+       <span
+         v-if="props.source"
+         :class="[SOURCE_TAG_CLASS, props.source.isModule && MODULE_TAG_CLASS]"
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
+index adb9d34f1dcbf53db60bc0f3add37e4530b489d6..59c8c561ff60b3ec0467c0e472a61c16efdae3ab 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
+@@ -1,3 +1,4 @@
++import { formatDate } from "#dms-core/app/utils/formatter";
+ import { MONO_TAG_CLASS } from "#dms-ui/app/entries/utils/monoChip";
+ import {
+   formatShortDate,
+@@ -82,6 +83,15 @@ export const formatNotificationTime = (
+   return formatShortDate(date, now, locale);
+ };
+ 
++const TIME_TITLE_FORMAT: Intl.DateTimeFormatOptions = {
++  dateStyle: "medium",
++  timeStyle: "short",
++};
++
++/** The exact date and time, for the `title` of a notification's time. */
++export const notificationTimeTitle = (createdAt: string, locale: string) =>
++  formatDate(createdAt, locale, TIME_TITLE_FORMAT) ?? undefined;
++
+ /**
+  * The matrix lays out from its own width (`@container/matrix` on the table),
+  * not the viewport's: the settings column at 1024px is narrower than a phone
+diff --git a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+index df4bf3f6cc8116a53d2ae48e608f4f255d41449e..44c3d1031e19acf4b18a5fc4b3e9cdd84c70bb02 100644
+--- a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+@@ -131,6 +131,21 @@ it("lists the feed under day headings and lists it again after a change", async
+   });
+ });
+ 
++it("shows the exact date and time on hover, in the user's language", () => {
++  vi.stubGlobal("useI18n", () => ({
++    t: (key: string) => key,
++    locale: ref("fr"),
++  }));
++  const { container } = mount();
++  const time = container.querySelector("time")!;
++  expect(time.title).toBe(
++    new Intl.DateTimeFormat("fr", {
++      dateStyle: "medium",
++      timeStyle: "short",
++    }).format(new Date(time.getAttribute("datetime")!)),
++  );
++});
++
+ it("asks before deleting a notification, and keeps it when the dialog is cancelled", async () => {
+   const { action, refresh } = mount();
+   confirmOpen.mockResolvedValueOnce(false);
+diff --git a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+index e995119ccf0db5a8711cea300ea2b5f9bb67d006..cd573aaceb53197bc3450e25b5518b036e047178 100644
+--- a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+@@ -279,6 +279,20 @@ it("marks a notification read when it is clicked", async () => {
+   );
+ });
+ 
++it("shows the exact date and time on hover", async () => {
++  notifications.notifications.value = [UNREAD_NOTIFICATION];
++  await mountPopover();
++  await openPopover();
++  const time = host.querySelector("time")!;
++  expect(time.getAttribute("datetime")).toBe(UNREAD_NOTIFICATION.createdAt);
++  expect(time.title).toBe(
++    new Intl.DateTimeFormat("en", {
++      dateStyle: "medium",
++      timeStyle: "short",
++    }).format(new Date(UNREAD_NOTIFICATION.createdAt)),
++  );
++});
++
+ it("does not mark an already read notification again", async () => {
+   notifications.notifications.value = [
+     { ...UNREAD_NOTIFICATION, isRead: true },

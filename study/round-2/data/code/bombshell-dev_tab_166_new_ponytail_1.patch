@@ -1,0 +1,116 @@
+diff --git a/.changeset/calm-equals-carry.md b/.changeset/calm-equals-carry.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..6119840dc71c27129ae6e9965b6a7c2c829abfed
+--- /dev/null
++++ b/.changeset/calm-equals-carry.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: complete subcommands and positional arguments after an `--option=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..f9fabcd3f56360ee3f84e5eb7b8368d5c2087fc8 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -172,8 +172,13 @@ export class RootCommand extends Command {
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+         const isBoolean = option?.isBoolean ?? false;
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if this is not a boolean option, has no inline =value, and the next arg doesn't start with -
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -227,8 +232,13 @@ export class RootCommand extends Command {
+           }
+         }
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if this is not a boolean option, has no inline =value, and the next arg doesn't start with -
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -278,8 +288,8 @@ export class RootCommand extends Command {
+       return true;
+     }
+ 
+-    // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    // previous argument was an option without an inline =value, check if it expects a value
++    if (lastPrevArg?.startsWith('-') && !lastPrevArg.includes('=')) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d1bcb6f8a35ec6f9e4a88d87ffc0bed90bc5a92
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,52 @@
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function parse(
++  args: string[],
++  optionLookupMode: RootCommand['optionLookupMode']
++): string[] {
++  const root = new RootCommand();
++  root.optionLookupMode = optionLookupMode;
++  root
++    .command('dev', 'Start dev server')
++    .option('port', 'Specify port', (complete) => complete('3000', ''), 'p')
++    .argument('entry', (complete) => complete('src/index.ts', 'Entry file'));
++  root
++    .command('dev build', 'Build project')
++    .argument('target', (complete) => complete('dist', 'Output dir'));
++
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  root.parse(args);
++  return log.mock.calls.map(([line]) => String(line));
++}
++
++describe.each([undefined, 'parent-first', 'local'] as const)(
++  'inline option value (optionLookupMode: %s)',
++  (mode) => {
++    afterEach(() => {
++      vi.restoreAllMocks();
++    });
++
++    it.each(['--port=3000', '-p=3000'])(
++      'completes the word after %s',
++      (opt) => {
++        expect(parse(['dev', opt, ''], mode)).toEqual([
++          'build\tBuild project',
++          'src/index.ts\tEntry file',
++          ':4',
++        ]);
++        expect(parse(['dev', opt, 'b'], mode)).toEqual([
++          'build\tBuild project',
++          ':4',
++        ]);
++      }
++    );
++
++    it('matches a subcommand after an inline value', () => {
++      expect(parse(['dev', '--port=3000', 'build', ''], mode)).toEqual([
++        'dist\tOutput dir',
++        ':4',
++      ]);
++    });
++  }
++);

@@ -1,0 +1,74 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..b90ee0eb5db2e353a53238c58ed8874deb3304e3 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -221,3 +221,18 @@ describe('作答横线', () => {
+         expect(lines[1]).not.toContain('writing-line');
+     });
+ });
++
++describe('填空下划线', () => {
++    it.each([
++        '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。',
++        '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。',
++    ])('多处填空全部原样保留，文字不加粗：%s', (content) => {
++        const html = renderToStaticMarkup(<MarkdownRenderer content={content} />);
++        expect(html).toContain(`>${content}</p>`);
++    });
++
++    it('不影响 __加粗__、_斜体_ 与行内代码', () => {
++        const html = renderToStaticMarkup(<MarkdownRenderer content={'__加粗__ _斜体_ `a____b` **答案____**'} />);
++        expect(html).toMatch(/<strong[^>]*>加粗<\/strong> <em[^>]*>斜体<\/em> <code[^>]*>a____b<\/code> <strong[^>]*>答案____<\/strong>/);
++    });
++});
+diff --git a/src/components/markdown-renderer.tsx b/src/components/markdown-renderer.tsx
+index 481515a4b5f97159672526c322ece20c66af3203..aa56313618a0503b6b6abb89e06cbd7d4b01f279 100644
+--- a/src/components/markdown-renderer.tsx
++++ b/src/components/markdown-renderer.tsx
+@@ -1,5 +1,5 @@
+ import React from 'react';
+-import ReactMarkdown from 'react-markdown';
++import ReactMarkdown, { type Options } from 'react-markdown';
+ import remarkMath from 'remark-math';
+ import remarkGfm from 'remark-gfm';
+ import rehypeKatex from 'rehype-katex';
+@@ -11,6 +11,30 @@ function isWritingLine(source: string): boolean {
+     return /^_[_ \t]*$/.test(source.trim());
+ }
+ 
++/** 连续 3 个及以上下划线是填空横线，按原文输出，不参与 __加粗__ / _斜体_ 配对 */
++const remarkFillBlanks: NonNullable<Options['remarkPlugins']>[number] = function () {
++    (this.data().micromarkExtensions ??= []).push({
++        text: {
++            // 95 是 "_" 的字符码
++            95: {
++                tokenize(effects, ok, nok) {
++                    let size = 0;
++                    return function run(code) {
++                        if (code === 95) {
++                            if (size++ === 0) effects.enter('data');
++                            effects.consume(code);
++                            return run;
++                        }
++                        if (size < 3) return nok(code);
++                        effects.exit('data');
++                        return ok(code);
++                    };
++                },
++            },
++        },
++    });
++};
++
+ interface MarkdownRendererProps {
+     content?: string | null;
+     className?: string;
+@@ -23,7 +47,7 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
+     return (
+         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
+             <ReactMarkdown
+-                remarkPlugins={[remarkMath, remarkGfm]}
++                remarkPlugins={[remarkMath, remarkGfm, remarkFillBlanks]}
+                 rehypePlugins={[rehypeKatex]}
+                 components={{
+                     // 自定义样式

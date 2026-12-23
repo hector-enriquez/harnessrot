@@ -1,0 +1,47 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..cb8db8de49ecf906019ef518eaadc16095f95877 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -44,10 +44,14 @@ async function fetchContent<T>(
+   fetch: ContentFetch,
+ ): Promise<T> {
+   const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
++  // `event.$fetch` on Nitro 2 merges the incoming headers in again, and only `undefined` overrides them.
++  // Anywhere else the headers must be absent, because `new Headers()` turns `undefined` into a string.
++  const mergesHeaders = event && !getWebRequestHeaders(event)
++  // The internal request has its own body, so never inherit the incoming request's body framing headers,
++  // nor `accept-encoding`, to prevent unsupported encoding issue (https://github.com/nuxt/content/pull/3701)
++  for (const name of ['accept-encoding', 'content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++    if (mergesHeaders) headers[name] = undefined
++    else Reflect.deleteProperty(headers, name)
+   }
+ 
+   const url = `/__nuxt_content/${collection}/${path}`
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..5bb84eea427f3fadf99349d6b92ca1690e70f2be 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -59,5 +59,19 @@ describe('fetchContent', () => {
+     expect(url).toBe('/__nuxt_content/test/sql_dump.txt')
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
++    // Overrides the incoming header that `event.$fetch` merges in again on Nitro 2
++    expect(options.headers).toHaveProperty('content-encoding', undefined)
++  })
++
++  it.each([
++    ['without an event', undefined],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent],
++  ])('does not send literal `undefined` headers %s', async (_, event) => {
++    const fetch = vi.fn().mockResolvedValue('')
++    await fetchDatabase(event, 'test', fetch)
++
++    const headers = new Headers(fetch.mock.calls[0]![2].headers)
++    expect(headers.has('content-encoding')).toBe(false)
++    expect([...headers.values()]).not.toContain('undefined')
+   })
+ })

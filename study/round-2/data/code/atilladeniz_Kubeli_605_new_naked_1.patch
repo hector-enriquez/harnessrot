@@ -1,0 +1,158 @@
+diff --git a/src/lib/hooks/__tests__/shellReconnect.test.ts b/src/lib/hooks/__tests__/shellReconnect.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a9f85327d8203eb0c677ede55e685275160b861c
+--- /dev/null
++++ b/src/lib/hooks/__tests__/shellReconnect.test.ts
+@@ -0,0 +1,100 @@
++import { renderHook, act } from "@testing-library/react";
++import { listen } from "@tauri-apps/api/event";
++import { useShell } from "../useShell";
++import { useNodeShell } from "../useNodeShell";
++import { nodeShellStart, shellStart } from "../../tauri/commands";
++import type { ShellEvent } from "../../types";
++
++jest.mock("@tauri-apps/api/event", () => ({
++  listen: jest.fn(),
++}));
++
++jest.mock("../../tauri/commands", () => ({
++  shellStart: jest.fn(),
++  nodeShellStart: jest.fn(),
++  nodeShellCleanup: jest.fn().mockResolvedValue(undefined),
++  shellSendInput: jest.fn().mockResolvedValue(undefined),
++  shellResize: jest.fn().mockResolvedValue(undefined),
++  shellClose: jest.fn().mockResolvedValue(undefined),
++  getPodContainers: jest.fn().mockResolvedValue(["app"]),
++}));
++
++type Handler = (event: { payload: ShellEvent }) => void;
++
++const SESSION_ID = "tab-1";
++
++// Regression: "Closed" cleared the session id, which made connect() skip
++// removing the old listener. Terminal tabs reuse their session id, so every
++// reconnect added one more copy of the output.
++describe.each([
++  {
++    name: "useShell",
++    start: shellStart as jest.Mock,
++    useHook: (onOutput: (data: string) => void) =>
++      useShell("default", "my-pod", { onOutput }, SESSION_ID),
++  },
++  {
++    name: "useNodeShell",
++    start: nodeShellStart as jest.Mock,
++    useHook: (onOutput: (data: string) => void) =>
++      useNodeShell("my-node", { onOutput }, SESSION_ID),
++  },
++])("$name reconnect", ({ start, useHook }) => {
++  let listeners: Map<string, Set<Handler>>;
++
++  const emit = (payload: ShellEvent) =>
++    act(() => {
++      listeners.get(`shell-${SESSION_ID}`)?.forEach((handler) => handler({ payload }));
++    });
++
++  beforeEach(() => {
++    listeners = new Map();
++    start.mockReset().mockResolvedValue(undefined);
++    (listen as jest.Mock).mockImplementation((name: string, handler: Handler) => {
++      const handlers = listeners.get(name) ?? new Set<Handler>();
++      listeners.set(name, handlers.add(handler));
++      return Promise.resolve(() => handlers.delete(handler));
++    });
++  });
++
++  const setup = async () => {
++    const onOutput = jest.fn();
++    const { result, unmount } = renderHook(() => useHook(onOutput));
++    const connect = () => act(() => result.current.connect());
++    await connect();
++    return { onOutput, result, connect, unmount };
++  };
++
++  it.each([null, "connection reset"])(
++    "delivers output once after reconnecting (close reason: %s)",
++    async (reason) => {
++      const { onOutput, result, connect, unmount } = await setup();
++
++      for (let i = 0; i < 3; i++) {
++        emit({ type: "Started", data: { session_id: SESSION_ID } });
++        emit({ type: "Closed", data: { session_id: SESSION_ID, reason } });
++        await connect();
++      }
++      emit({ type: "Started", data: { session_id: SESSION_ID } });
++      expect(result.current.isConnected).toBe(true);
++
++      emit({ type: "Output", data: "a" });
++      expect(onOutput).toHaveBeenCalledTimes(1);
++
++      unmount();
++      expect(listeners.get(`shell-${SESSION_ID}`)?.size).toBe(0);
++    }
++  );
++
++  it("delivers output once when retrying after a failed start", async () => {
++    start.mockRejectedValueOnce(new Error("pod not found"));
++    const { onOutput, result, connect } = await setup();
++    expect(result.current.error).toBe("pod not found");
++
++    await connect();
++    emit({ type: "Started", data: { session_id: SESSION_ID } });
++    emit({ type: "Output", data: "a" });
++
++    expect(onOutput).toHaveBeenCalledTimes(1);
++  });
++});
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..bccbd11e2ae6100754cca18be1b847f44b3e90d2 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -66,13 +66,17 @@ export function useNodeShell(
+   const connect = useCallback(async () => {
+     if (!nodeName || isConnected || isConnecting) return;
+ 
++    // Drop the previous listener even when there is no session left to close:
++    // "Closed" clears sessionIdRef but leaves the listener registered, and a
++    // reused session id would then deliver every event twice.
++    if (unlistenRef.current) {
++      unlistenRef.current();
++      unlistenRef.current = null;
++    }
++
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
+     }
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..0f78d534b3853df181e725ef2c1913a590e1e3ce 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -95,13 +95,17 @@ export function useShell(
+     async (connectOptions: Partial<Omit<ShellOptions, "namespace" | "pod_name">> = {}) => {
+       if (!namespace || !podName || isConnected || isConnecting) return;
+ 
++      // Drop the previous listener even when there is no session left to close:
++      // "Closed" clears sessionIdRef but leaves the listener registered, and a
++      // reused session id would then deliver every event twice.
++      if (unlistenRef.current) {
++        unlistenRef.current();
++        unlistenRef.current = null;
++      }
++
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
+       }
+ 
+       // Use override or generate new session ID

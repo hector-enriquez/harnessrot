@@ -1,0 +1,189 @@
+diff --git a/.bumpy/accept-header-weights.md b/.bumpy/accept-header-weights.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..1704ecaaef240344f231cdec7b9fe8eca946946f
+--- /dev/null
++++ b/.bumpy/accept-header-weights.md
+@@ -0,0 +1,5 @@
++---
++'graphql-http': patch
++---
++
++The handler now respects the `q` weights in the `Accept` header when negotiating the response media type.
+diff --git a/src/handler.ts b/src/handler.ts
+index 3a31a2c962ddd61782a3acbd08c48afb2e28a714..1e71d2a144b5b44a7bd0882aae654e7fc2243759 100644
+--- a/src/handler.ts
++++ b/src/handler.ts
+@@ -583,37 +583,9 @@ export function createHandler<
+   } = options;
+ 
+   return async function handler(req) {
+-    let acceptedMediaType: AcceptableMediaType | null = null;
+-    const accepts = (getHeader(req, 'accept') || '*/*')
+-      .replace(/\s/g, '')
+-      .toLowerCase()
+-      .split(',');
+-    for (const accept of accepts) {
+-      // accept-charset became obsolete, shouldnt be used (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Charset)
+-      // TODO: handle the weight parameter "q"
+-      const [mediaType, ...params] = accept.split(';');
+-      const charset =
+-        params?.find((param) => param.includes('charset=')) || 'charset=utf-8'; // utf-8 is assumed when not specified;
+-
+-      if (
+-        mediaType === 'application/graphql-response+json' &&
+-        charset === 'charset=utf-8'
+-      ) {
+-        acceptedMediaType = 'application/graphql-response+json';
+-        break;
+-      }
+-
+-      // application/json should be the default until watershed
+-      if (
+-        (mediaType === 'application/json' ||
+-          mediaType === 'application/*' ||
+-          mediaType === '*/*') &&
+-        (charset === 'charset=utf-8' || charset === 'charset=utf8')
+-      ) {
+-        acceptedMediaType = 'application/json';
+-        break;
+-      }
+-    }
++    const acceptedMediaType = negotiateMediaType(
++      getHeader(req, 'accept') || '*/*',
++    );
+     if (!acceptedMediaType) {
+       return [
+         null,
+@@ -768,6 +740,71 @@ type AcceptableMediaType =
+   | 'application/graphql-response+json'
+   | 'application/json';
+ 
++/**
++ * Selects the response media type with the highest weight (`q`) in the provided `Accept` header,
++ * or `null` if none of the supported media types are acceptable.
++ *
++ * The weight of a media type is the one of the most specific media range matching it. For example,
++ * a wildcard does not make `application/json` acceptable if it is explicitly listed with `q=0`.
++ *
++ * https://www.rfc-editor.org/rfc/rfc9110#name-accept
++ */
++function negotiateMediaType(acceptHeader: string): AcceptableMediaType | null {
++  const ranges = acceptHeader
++    .replace(/\s/g, '')
++    .toLowerCase()
++    .split(',')
++    .map((accept) => {
++      const [mediaType, ...params] = accept.split(';');
++      // accept-charset became obsolete, shouldnt be used (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Charset)
++      const charset =
++        params.find((param) => param.includes('charset=')) || 'charset=utf-8'; // utf-8 is assumed when not specified;
++      const q = parseFloat(
++        params.find((param) => param.startsWith('q='))?.slice(2) ?? '1',
++      );
++      return {
++        mediaType,
++        charset,
++        weight: isNaN(q) ? 1 : q, // malformed weights are ignored
++      };
++    });
++
++  const gqlRanges = ranges.filter((r) => r.charset === 'charset=utf-8');
++  const jsonRanges = ranges.filter(
++    (r) => r.charset === 'charset=utf-8' || r.charset === 'charset=utf8',
++  );
++
++  const weightOf = (type: AcceptableMediaType, candidates: typeof ranges) => {
++    // from most to least specific
++    for (const mediaType of [type, 'application/*', '*/*']) {
++      const weights = candidates
++        .filter((r) => r.mediaType === mediaType)
++        .map((r) => r.weight);
++      if (weights.length) return Math.max(...weights);
++    }
++    return 0;
++  };
++  const gqlWeight = weightOf('application/graphql-response+json', gqlRanges);
++  const jsonWeight = weightOf('application/json', jsonRanges);
++
++  if (gqlWeight <= 0 && jsonWeight <= 0) return null;
++  if (gqlWeight > jsonWeight) return 'application/graphql-response+json';
++  if (jsonWeight > gqlWeight) return 'application/json';
++
++  // when equally preferred, the one listed first wins. wildcards count towards
++  // application/json because it should be the default until watershed
++  const gqlRange = gqlRanges.find(
++    (r) => r.mediaType === 'application/graphql-response+json',
++  );
++  const jsonRange = jsonRanges.find((r) =>
++    ['application/json', 'application/*', '*/*'].includes(r.mediaType),
++  );
++  return gqlRange &&
++    (!jsonRange || ranges.indexOf(gqlRange) < ranges.indexOf(jsonRange))
++    ? 'application/graphql-response+json'
++    : 'application/json';
++}
++
+ /**
+  * Creates an appropriate GraphQL over HTTP response following the provided arguments.
+  *
+diff --git a/tests/handler.test.ts b/tests/handler.test.ts
+index ae910d6022cb8ba650585b0e97b4f24b8114ec02..e3763aacdd932e1f2967af9bf66272d4e1051edb 100644
+--- a/tests/handler.test.ts
++++ b/tests/handler.test.ts
+@@ -421,6 +421,56 @@ it('should use the default if nothing is returned from the custom request params
+   `);
+ });
+ 
++it.each([
++  // weights
++  ['application/graphql-response+json;q=0.1, application/json;q=1', 'json'],
++  ['application/json;q=0.1, application/graphql-response+json', 'gql'],
++  ['application/json; Q=0.5, application/graphql-response+json; q=0.8', 'gql'],
++  ['application/json;charset=utf-8;q=0.9, */*;q=0.1', 'json'],
++  ['application/json;q=nope, application/graphql-response+json;q=0.9', 'json'],
++  // unacceptable
++  ['application/json;q=0', null],
++  ['application/json;q=0.000', null],
++  ['application/graphql-response+json;q=0', null],
++  ['application/xml, application/json;q=0', null],
++  ['*/*;q=0', null],
++  ['application/json;q=0, application/graphql-response+json;q=1', 'gql'],
++  // most specific media range takes precedence
++  ['application/json;q=0, */*', 'gql'],
++  ['*/*, application/json;q=0', 'gql'],
++  ['application/graphql-response+json;q=0, application/*', 'json'],
++  ['application/*;q=0, */*', null],
++  ['application/json;q=0.5, */*;q=0', 'json'],
++  // equal weights
++  ['application/json, application/graphql-response+json', 'json'],
++  ['application/graphql-response+json, application/json', 'gql'],
++  ['application/json;q=0.5, application/graphql-response+json;q=0.5', 'json'],
++  ['application/graphql-response+json, */*', 'gql'],
++  ['*/*, application/graphql-response+json', 'json'],
++  ['*/*, application/json', 'json'],
++  ['text/html, application/xml;q=0.9, */*;q=0.8', 'json'],
++])('should negotiate accept header "%s" to %s', async (accept, expected) => {
++  const { request } = createTHandler();
++
++  const [body, init] = await request(
++    'GET',
++    { query: '{ __typename }' },
++    { accept },
++  );
++
++  if (!expected) {
++    expect(body).toBeNull();
++    expect(init.status).toBe(406);
++    return;
++  }
++  expect(init.status).toBe(200);
++  expect(init.headers?.['content-type']).toBe(
++    expected === 'gql'
++      ? 'application/graphql-response+json; charset=utf-8'
++      : 'application/json; charset=utf-8',
++  );
++});
++
+ it('should accept both utf-8 and utf8 charsets ', async () => {
+   const { request } = createTHandler();
+ 

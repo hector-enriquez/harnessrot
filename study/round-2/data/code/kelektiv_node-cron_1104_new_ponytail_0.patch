@@ -1,0 +1,60 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..5b503b1f13104f806917e3305ceccb851783fcb2 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -371,13 +371,11 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
++		// fromFormat() guesses the offset from today's and can miss a valid time near
++		// a jump. the last occurrence of a repeated time is what the jump back
++		// handling below expects
++		date = date.setZone(timeZone, { keepLocalTime: true });
++		date = date.getPossibleOffsets().pop() ?? date;
+ 		// january falls inside daylight saving time in the southern hemisphere,
+ 		// so the offset outside daylight saving time is the smaller of the
+ 		// january and july offsets
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..3ffb10439f9bd5a669d88e5c5eb4f1c0864fbeb3 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -525,6 +525,32 @@ describe('crontime', () => {
+ 			expect(currentDate.toISO()).toEqual(iso);
+ 		}
+ 	});
++	it.each(['2017-07-01', '2026-01-01', '2026-07-01'])(
++		'should find a time just before a jump back when run on %s',
++		now => {
++			// america/Scoresbysund DST ends on 29 Oct 2017, 01:00 (-1 to hours),
++			// its standard offset changed from -01:00 to -02:00 in 2024
++			sinon.useFakeTimers(new Date(now).valueOf());
++			const nextDate = new CronTime('59 23 * * *').getNextDateFrom(
++				new Date('2017-10-28T01:00:00Z'),
++				'America/Scoresbysund'
++			);
++			expect(nextDate.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++		}
++	);
++	it.each(['2025-01-01', '2025-07-01'])(
++		'should not go back to the first repeated hour when run on %s',
++		now => {
++			// america/New_York DST ends on 2 Nov 2025, 02:00 (-1 to hours)
++			// 06:30 UTC is the second 01:30
++			sinon.useFakeTimers(new Date(now).valueOf());
++			const nextDate = new CronTime('*/15 * * * *').getNextDateFrom(
++				new Date('2025-11-02T06:30:00Z'),
++				'America/New_York'
++			);
++			expect(nextDate.toISO()).toEqual('2025-11-02T01:45:00.000-05:00');
++		}
++	);
+ 	it('should not run in the repeated hour a job scheduled after it', () => {
+ 		// europe/Berlin DST ends on 26 Oct 2025, 03:00 (-1 to hours)
+ 		const currentDate = DateTime.fromISO('2025-10-25T12:00', {

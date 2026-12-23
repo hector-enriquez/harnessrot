@@ -1,0 +1,109 @@
+diff --git a/src/lib/readme-retrieval.ts b/src/lib/readme-retrieval.ts
+index 81798713bccd4cafb62e8c446812f433d8e75ba1..f5bd3e5c8ed282f752fab7c154f574b6067820cc 100644
+--- a/src/lib/readme-retrieval.ts
++++ b/src/lib/readme-retrieval.ts
+@@ -20,7 +20,7 @@ export const README_SOURCE_CHARS = 30_000;
+ export const SECTION_GAP = "\n\n[...]\n\n";
+ 
+ export interface ReadmeSection {
+-  /** Heading text without the leading #s; "" for text before any heading. */
++  /** Heading text without #s or HTML tags; "" for text before any heading. */
+   heading: string;
+   /** The section as written, heading line included. */
+   text: string;
+@@ -44,10 +44,34 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+ 
++const HTML_HEADING = /^ {0,3}<(h[1-6])(?:\s[^>]*)?>(.*?)<\/\1\s*>/i;
++const HTML_ENTITIES: Record<string, string> = {
++  "&amp;": "&",
++  "&lt;": "<",
++  "&gt;": ">",
++  "&quot;": '"',
++  "&apos;": "'",
++  "&#39;": "'",
++  "&#x27;": "'",
++  "&nbsp;": " ",
++};
++
++/** Text of a one-line HTML heading; null for any other line or a logo only. */
++function htmlHeadingText(line: string): string | null {
++  // Tags go first, so an escaped `&lt;Button&gt;` stays in the heading. This
++  // is why stripHtml, which decodes first, does not fit here.
++  const text = HTML_HEADING.exec(line)?.[2]
++    .replace(/<[^<>]*>/g, "")
++    .replace(/&#?\w+;/g, (m) => HTML_ENTITIES[m.toLowerCase()] ?? m)
++    .trim();
++  return text || null;
++}
++
+ /**
+  * Splits a README into sections at Markdown headings (`#` style, and `===` /
+- * `---` underlines). Lines inside fenced code blocks are never treated as
+- * headings, so a shell comment such as `# install deps` stays in its section.
++ * `---` underlines) and one-line HTML headings (`<h1>` to `<h6>`). Lines
++ * inside fenced code blocks are never treated as headings, so a shell comment
++ * such as `# install deps` stays in its section.
+  * Fences follow CommonMark, the way GitHub renders the README.
+  */
+ export function splitReadmeSections(readme: string): ReadmeSection[] {
+@@ -79,10 +103,10 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
+       continue;
+     }
+ 
+-    const atx = ATX_HEADING.exec(line);
+-    if (atx) {
++    const title = ATX_HEADING.exec(line)?.[2].trim() ?? htmlHeadingText(line);
++    if (title !== null) {
+       flush();
+-      heading = atx[2].trim();
++      heading = title;
+       buffer = [line];
+       continue;
+     }
+diff --git a/test/readme-retrieval.test.ts b/test/readme-retrieval.test.ts
+index e612f71de107f9b7d125f785f67151009bb0a3a9..6c0ccfd3125574df54282dfe5afb4b2a244072ba 100644
+--- a/test/readme-retrieval.test.ts
++++ b/test/readme-retrieval.test.ts
+@@ -96,6 +96,26 @@ describe("splitReadmeSections", () => {
+     );
+     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+   });
++
++  it.each([
++    ['<h1 align="center">My Project</h1>', "My Project"],
++    ['<h2><a name="usage"></a>Usage</h2>', "Usage"],
++    ["  <H3>Q&amp;A&nbsp;<b>help</b></H3>  ", "Q&A help"],
++    ["<h2>&lt;Button&gt;</h2>", "<Button>"],
++  ])("splits at the HTML heading %s", (line, heading) => {
++    const sections = splitReadmeSections(`Badges\n${line}\ntext`);
++    expect(sections.map((s) => s.heading)).toEqual(["", heading]);
++    expect(sections[1].text).toContain(line.trim());
++  });
++
++  it.each([
++    '<h1><img src="logo.png"></h1>',
++    "```html\n<h1>Code</h1>\n```",
++    "<header>Not a heading</header>",
++  ])("does not split at %s", (html) => {
++    const sections = splitReadmeSections(`# A\n\n${html}\n\ntext`);
++    expect(sections.map((s) => s.heading)).toEqual(["A"]);
++  });
+ });
+ 
+ describe("tokenize", () => {
+@@ -185,6 +205,13 @@ describe("selectReadmeExcerpt", () => {
+     });
+   });
+ 
++  it("finds the matching section under HTML headings", () => {
++    const html = README.replace(/^## (.+)$/gm, "<h2>$1</h2>");
++    const excerpt = selectReadmeExcerpt(html, "How do I run the tests?", 1000);
++    expect(excerpt.strategy).toBe("ranked");
++    expect(excerpt.text).toContain("Run the tests with `npm test`.");
++  });
++
+   it("keeps the opening when the README already fits", () => {
+     const excerpt = selectReadmeExcerpt("# Tiny\n\nSmall.", "install?", 500);
+     expect(excerpt.strategy).toBe("start");

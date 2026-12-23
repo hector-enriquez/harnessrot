@@ -1,0 +1,50 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..8606252f427750d9ebaeab3dfd24fe0a5ac4de63 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -44,10 +44,15 @@ async function fetchContent<T>(
+   fetch: ContentFetch,
+ ): Promise<T> {
+   const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
++  // `accept-encoding`: prevent unsupported encoding issue (https://github.com/nuxt/content/pull/3701)
++  // Others: the internal request has its own body, so never inherit the incoming request's body framing headers
++  for (const name of ['accept-encoding', 'content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++    if (event && !getWebRequestHeaders(event)) {
++      headers[name] = undefined // `event.$fetch` merges the incoming headers in again, `undefined` overrides them
++    }
++    else {
++      Reflect.deleteProperty(headers, name) // `$fetch` would send `undefined` as literal text
++    }
+   }
+ 
+   const url = `/__nuxt_content/${collection}/${path}`
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..d253731666f4858b3dde6fad18f7cde35fe0a076 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -60,4 +60,21 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it.each([
++    ['without an event', undefined],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent],
++  ])('does not send literal `undefined` headers through `$fetch` %s', async (_, event) => {
++    await fetchDatabase(event, 'test', (_, url, options) => $fetch(url, options))
++
++    const headers = new Headers($fetch.mock.calls[0]![1].headers)
++    expect([...headers.values()]).not.toContain('undefined')
++    expect(headers.get('content-type')).toBe('text/plain')
++  })
++
++  it('overrides the incoming headers `event.$fetch` merges in on Nitro 2', async () => {
++    await fetchDatabase(event, 'test')
++
++    expect($fetch.mock.calls[0]![1].headers).toHaveProperty('content-encoding', undefined)
++  })
+ })

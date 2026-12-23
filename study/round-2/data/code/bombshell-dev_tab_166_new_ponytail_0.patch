@@ -1,0 +1,117 @@
+diff --git a/.changeset/calm-values-inline.md b/.changeset/calm-values-inline.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..82a351466f2d5395e9bf858bce474e3db21cbe36
+--- /dev/null
++++ b/.changeset/calm-values-inline.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: complete subcommands and arguments after an `--option=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..eb499336a786b21176bc9b94482b6150e867ad7d 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -172,8 +172,13 @@ export class RootCommand extends Command {
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+         const isBoolean = option?.isBoolean ?? false;
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if it is this option's value (not boolean, not already given inline with =)
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -227,8 +232,13 @@ export class RootCommand extends Command {
+           }
+         }
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if it is this option's value (not boolean, not already given inline with =)
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -278,8 +288,8 @@ export class RootCommand extends Command {
+       return true;
+     }
+ 
+-    // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    // previous argument was an option without an inline =value, check if it expects a value
++    if (lastPrevArg?.startsWith('-') && !lastPrevArg.includes('=')) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d218856bcac026c6c30ac2de1c459ec125ccfb75
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,53 @@
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function parse(mode: RootCommand['optionLookupMode'], args: string[]) {
++  const root = new RootCommand();
++  root.optionLookupMode = mode;
++  root
++    .command('dev', 'Start dev server')
++    .option('port', 'Specify port', (complete) => complete('3000', ''), 'p')
++    .argument('entry', (complete) => complete('src/index.ts', 'Entry file'));
++  root
++    .command('dev build', 'Build project')
++    .argument('target', (complete) => complete('dist', 'Output dir'));
++
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  root.parse(args);
++  return log.mock.calls.map(([line]) => String(line));
++}
++
++// undefined and the named modes go through separate option-skipping loops
++describe.each([undefined, 'local'] as const)(
++  'inline option values (optionLookupMode: %s)',
++  (mode) => {
++    afterEach(() => {
++      vi.restoreAllMocks();
++    });
++
++    it.each(['--port=3000', '-p=3000'])(
++      'completes the next word after %s',
++      (option) => {
++        expect(parse(mode, ['dev', option, ''])).toEqual([
++          'build\tBuild project',
++          'src/index.ts\tEntry file',
++          ':4',
++        ]);
++      }
++    );
++
++    it('completes a partial subcommand', () => {
++      expect(parse(mode, ['dev', '--port=3000', 'b'])).toEqual([
++        'build\tBuild project',
++        ':4',
++      ]);
++    });
++
++    it('does not swallow the word after the option', () => {
++      expect(parse(mode, ['dev', '--port=3000', 'build', ''])).toEqual([
++        'dist\tOutput dir',
++        ':4',
++      ]);
++    });
++  }
++);

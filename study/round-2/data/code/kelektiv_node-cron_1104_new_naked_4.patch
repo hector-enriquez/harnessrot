@@ -1,0 +1,151 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..1aa2b8706a49b601401db4e5f4dea197402ed54e 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -156,6 +156,46 @@ export class CronTime {
+ 		return null;
+ 	}
+ 
++	/**
++	 * find the instant at which clocks in the time zone show the wall-clock
++	 * fields of a UTC date.
++	 *
++	 * - when the wall-clock time happens twice, returns the later instant.
++	 * - when it is skipped by a forward jump, returns the instant obtained with
++	 *   the offset in effect before the jump, which is always after the jump.
++	 *
++	 * We don't let luxon parse the wall-clock time in the time zone: it guesses
++	 * from the zone's *current* offset, and can return the wrong instant for an
++	 * existing time close to a jump when that offset is not one of the two around
++	 * the jump.
++	 */
++	private _resolveWallTime(wallTime: DateTime, timeZone?: string | CustomZone) {
++		const wallMillis = wallTime.toMillis();
++		const toZoned = (millis: number) =>
++			DateTime.fromMillis(Math.round(millis), { zone: timeZone });
++
++		// offsets from UTC are between -12 and +14 hours, so the instant is
++		// always between these two dates
++		const dayInMillis = 24 * 60 * 60 * 1000;
++		const offsetBefore = toZoned(wallMillis - dayInMillis).offset;
++		const offsetAfter = toZoned(wallMillis + dayInMillis).offset;
++
++		// a smaller offset gives a later instant
++		const later = Math.min(offsetBefore, offsetAfter);
++		const earlier = Math.max(offsetBefore, offsetAfter);
++		for (const offset of [later, earlier]) {
++			const date = toZoned(wallMillis - offset * 60 * 1000);
++			if (date.offset === offset) {
++				return { date, skipped: false };
++			}
++		}
++
++		return {
++			date: toZoned(wallMillis - offsetBefore * 60 * 1000),
++			skipped: true
++		};
++	}
++
+ 	/**
+ 	 * calculate the "next" scheduled time
+ 	 */
+@@ -366,44 +406,14 @@ export class CronTime {
+ 			break;
+ 		}
+ 
+-		// handle cases where time jumps forward due to Daylight Savings
+-
+-		const expectedHour = date.hour;
+-		const expectedMinute = date.minute;
++		// convert the wall-clock time back to an instant in the time zone
++		const resolved = this._resolveWallTime(date, timeZone);
++		date = resolved.date;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
+-		// january falls inside daylight saving time in the southern hemisphere,
+-		// so the offset outside daylight saving time is the smaller of the
+-		// january and july offsets
+-		const januaryReferenceDate = DateTime.fromFormat(
+-			`${date.year}-1-1 0:0:0`,
+-			'yyyy-M-d H:m:s',
+-			{ zone: timeZone }
+-		);
+-		const julyReferenceDate = DateTime.fromFormat(
+-			`${date.year}-7-1 0:0:0`,
+-			'yyyy-M-d H:m:s',
+-			{ zone: timeZone }
+-		);
+-		const nonDSTReferenceDate =
+-			januaryReferenceDate.offset <= julyReferenceDate.offset
+-				? januaryReferenceDate
+-				: julyReferenceDate;
+-
+-		// if the hour or minute is different from expected and
+-		// if date we assume to not be under daylight savings has a different offset
+-		// rewind until just after the offset
+-		if (
+-			(expectedHour !== date.hour || expectedMinute !== date.minute) &&
+-			nonDSTReferenceDate.offset !== date.offset
+-		) {
+-			while (date.minus({ minute: 1 }).offset !== nonDSTReferenceDate.offset) {
++		// handle cases where time jumps forward due to Daylight Savings:
++		// the wall-clock time doesn't exist, so rewind until just after the jump
++		if (resolved.skipped) {
++			while (date.minus({ minute: 1 }).offset === date.offset) {
+ 				date = date.minus({ minute: 1 });
+ 			}
+ 			return date;
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..443eb7c89c07b5d59432f16739c1d7ebd64db933 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -558,6 +558,43 @@ describe('crontime', () => {
+ 		const nextDate = cronTime.getNextDateFrom(currentDate, 'America/Santiago');
+ 		expect(nextDate.toISO()).toEqual('2025-04-06T00:00:00.000-04:00');
+ 	});
++	it('should find times next to an offset change when the current offset of the zone is a different one', () => {
++		// america/Scoresbysund DST ended on 29 Oct 2017, 01:00 +00:00 -> 00:00 -01:00;
++		// the zone has been using -02:00/-01:00 since 2024
++		sinon.useFakeTimers(new Date('2026-11-12T00:00:00.000Z'));
++		const zone = 'America/Scoresbysund';
++		const cronTime = new CronTime('59 23 * * *', zone);
++		const firstDate = cronTime.getNextDateFrom(
++			DateTime.fromISO('2017-10-28T01:00:00Z', { zone }),
++			zone
++		);
++		expect(firstDate.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++		expect(cronTime.getNextDateFrom(firstDate, zone).toISO()).toEqual(
++			'2017-10-29T23:59:00.000-01:00'
++		);
++	});
++	it('should not depend on the current offset of the zone in the repeated hour', () => {
++		// europe/Berlin DST ends on 26 Oct 2025, 03:00 (-1 to hours)
++		// 01:10 UTC is the second 02:10
++		const start = DateTime.fromISO('2025-10-26T01:10:00.000Z');
++		const cronTime = new CronTime('*/30 * * * *');
++		for (const now of ['2025-01-15T00:00:00Z', '2025-07-15T00:00:00Z']) {
++			const clock = sinon.useFakeTimers(new Date(now));
++			expect(cronTime.getNextDateFrom(start, 'Europe/Berlin').toISO()).toEqual(
++				'2025-10-26T02:30:00.000+01:00'
++			);
++			clock.restore();
++		}
++	});
++	it('should rewind skipped times to the jump when it is not a daylight saving one', () => {
++		// pacific/Apia skipped 30 Dec 2011 entirely (-10:00 -> +14:00)
++		const cronTime = new CronTime('0 12 30 * *', 'Pacific/Apia');
++		const nextDate = cronTime.getNextDateFrom(
++			DateTime.fromISO('2011-12-15T00:00', { zone: 'Pacific/Apia' }),
++			'Pacific/Apia'
++		);
++		expect(nextDate.toISO()).toEqual('2011-12-31T00:00:00.000+14:00');
++	});
+ 	it('should resume in the repeated hour at the first time that matches the job', () => {
+ 		// pacific/Chatham DST ends on 6 Apr 2025, 03:45 (-1 to hours)
+ 		// 13:55 UTC is the first 03:40, the next run is the second 03:00, not 02:50

@@ -1,0 +1,89 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..aadf5bcf4e05a869c9cc57341ef72cd9aee85aaa 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -31,9 +31,24 @@ export const eventFetch: ContentFetch = <T>(event: ContentEvent | undefined, url
+   return ($eventFetch ? $eventFetch(url, fetchOptions) : $fetch(url, fetchOptions)) as Promise<T>
+ }
+ 
++const notInheritedHeaders = [
++  'accept-encoding', // prevent unsupported encoding issue (https://github.com/nuxt/content/pull/3701)
++  // The internal request has its own body, so never inherit the incoming request's body framing headers
++  'content-length', 'transfer-encoding', 'content-encoding', 'expect',
++]
++
+ function getRequestHeaders(event: ContentEvent): Record<string, string | undefined> {
+-  const headers = getWebRequestHeaders(event) || (event as H3Event).headers
+-  return Object.fromEntries(headers.entries())
++  const webHeaders = getWebRequestHeaders(event)
++  if (webHeaders) {
++    // Leave the names out, `$fetch` sends `undefined` as literal text
++    return Object.fromEntries([...webHeaders.entries()].filter(([name]) => !notInheritedHeaders.includes(name)))
++  }
++
++  const headers: Record<string, string | undefined> = Object.fromEntries((event as H3Event).headers.entries())
++  for (const name of notInheritedHeaders) {
++    headers[name] = undefined // `event.$fetch` merges the incoming headers in again, only `undefined` overrides them
++  }
++  return headers
+ }
+ 
+ async function fetchContent<T>(
+@@ -44,12 +59,6 @@ async function fetchContent<T>(
+   fetch: ContentFetch,
+ ): Promise<T> {
+   const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
+-  }
+-
+   const url = `/__nuxt_content/${collection}/${path}`
+   return fetch<T>(event, url, {
+     ...options,
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..1d9ff01d8c1b8091f17b886db23cbe5f059ef650 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -4,6 +4,7 @@ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
+ const requestHeaders = {
++  'accept-encoding': 'br',
+   'content-length': '700000',
+   'transfer-encoding': 'chunked',
+   'content-encoding': 'gzip',
+@@ -21,6 +22,7 @@ describe('fetchContent', () => {
+   })
+ 
+   const expectForwardedHeaders = (headers: Record<string, string | undefined>) => {
++    expect(headers['accept-encoding']).toBeUndefined()
+     expect(headers['content-length']).toBeUndefined()
+     expect(headers['transfer-encoding']).toBeUndefined()
+     expect(headers['content-encoding']).toBeUndefined()
+@@ -60,4 +62,24 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it('overrides the incoming headers that `event.$fetch` merges in again', async () => {
++    await fetchDatabase(event, 'test')
++
++    expectForwardedHeaders({ ...requestHeaders, ...$fetch.mock.calls[0]![1].headers })
++  })
++
++  it.each([
++    ['without an event', undefined, { 'content-type': 'text/plain' }],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, {
++      'authorization': 'Bearer token',
++      'content-type': 'text/plain',
++      'cookie': 'a=b',
++    }],
++  ])('does not send literal `undefined` headers %s', async (_, event, expected) => {
++    const fetch = vi.fn().mockResolvedValue('')
++    await fetchDatabase(event, 'test', fetch)
++
++    expect(Object.fromEntries(new Headers(fetch.mock.calls[0]![2].headers))).toEqual(expected)
++  })
+ })

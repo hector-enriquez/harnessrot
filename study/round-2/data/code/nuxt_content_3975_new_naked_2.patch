@@ -1,0 +1,91 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..91895eafee0aeafc04129927553756347c0ac719 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -36,6 +36,16 @@ function getRequestHeaders(event: ContentEvent): Record<string, string | undefin
+   return Object.fromEntries(headers.entries())
+ }
+ 
++/** Headers of the incoming request that the internal request must not inherit */
++const excludedHeaders = [
++  'accept-encoding', // prevent unsupported encoding issue (https://github.com/nuxt/content/pull/3701)
++  // The internal request has its own body, so never inherit the incoming request's body framing headers
++  'content-length',
++  'transfer-encoding',
++  'content-encoding',
++  'expect',
++]
++
+ async function fetchContent<T>(
+   event: ContentEvent | undefined,
+   collection: string,
+@@ -44,10 +54,16 @@ async function fetchContent<T>(
+   fetch: ContentFetch,
+ ): Promise<T> {
+   const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
++  // `event.$fetch` on Nitro 2 merges the incoming headers in again, only an explicit `undefined` overrides them.
++  // Everywhere else the names must be absent: `new Headers()` turns `undefined` into the literal text "undefined".
++  const mergesIncomingHeaders = event && !getWebRequestHeaders(event)
++  for (const name of excludedHeaders) {
++    if (mergesIncomingHeaders) {
++      headers[name] = undefined
++    }
++    else {
++      Reflect.deleteProperty(headers, name)
++    }
+   }
+ 
+   const url = `/__nuxt_content/${collection}/${path}`
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..a894909c9c69cf93f0eafeb6fe2e40245f374431 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -4,6 +4,7 @@ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
+ const requestHeaders = {
++  'accept-encoding': 'br',
+   'content-length': '700000',
+   'transfer-encoding': 'chunked',
+   'content-encoding': 'gzip',
+@@ -60,4 +61,36 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it('overrides the incoming headers that `event.$fetch` merges in again', async () => {
++    await fetchDatabase(event, 'test')
++
++    const [, options] = $fetch.mock.calls[0]!
++    const merged = { ...requestHeaders, ...options.headers }
++    expect(merged['accept-encoding']).toBeUndefined()
++    expectForwardedHeaders(merged)
++  })
++
++  it('does not send literal `undefined` headers without an event', async () => {
++    const fetch = vi.fn().mockResolvedValue([])
++    await fetchDatabase(undefined, 'test', fetch)
++    await fetchQuery(undefined, 'test', 'SELECT 1', fetch)
++
++    expect(fetch).toHaveBeenCalledTimes(2)
++    const sent = fetch.mock.calls.map(([, , options]) => Object.fromEntries(new Headers(options.headers).entries()))
++    expect(sent).toEqual([{ 'content-type': 'text/plain' }, { 'content-type': 'application/json' }])
++  })
++
++  it('does not send literal `undefined` headers with a web standard request event', async () => {
++    const fetch = vi.fn().mockResolvedValue([])
++    await fetchQuery({ req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, 'test', 'SELECT 1', fetch)
++
++    expect(fetch).toHaveBeenCalledTimes(1)
++    const [, , options] = fetch.mock.calls[0]!
++    expect(Object.fromEntries(new Headers(options.headers).entries())).toEqual({
++      'authorization': 'Bearer token',
++      'content-type': 'application/json',
++      'cookie': 'a=b',
++    })
++  })
+ })

@@ -1,0 +1,157 @@
+diff --git a/src/generate.ts b/src/generate.ts
+index fd6b4986af17ec7920f18558d31a8228dde44dd5..f139d73912071f42beafbde6f885bf1d8c68816a 100644
+--- a/src/generate.ts
++++ b/src/generate.ts
+@@ -1,11 +1,23 @@
+ import { HeaderMapping } from ".";
+ 
++/* RFC-4180
++6.  Fields containing line breaks (CRLF), double quotes, and commas should be enclosed in double-quotes.
++7.  If double-quotes are used to enclose fields, then a double-quote inside a field must be escaped by preceding it with
++ another double quote. For example: "aaa","b""bb","ccc"
++ In order to support something other than commas as delimiters, we will substitute delimiter for comma in rule 6,
++ although use of a double quotes or CRLF as delimiter is unsupported. */
++const quoteField = (value: string, delimiter: string): string => {
++  const needsQuoteWrapping = new RegExp(`["${delimiter}\r\n]`);
++  return needsQuoteWrapping.test(value)
++    ? `"${value.replace(/"/g, '""')}"`
++    : value;
++};
++
+ export const csvGenerateRow = (
+   row: any,
+   headerKeys: string[] | HeaderMapping[],
+   delimiter: string,
+ ) => {
+-  const needsQuoteWrapping = new RegExp(`["${delimiter}\r\n]`);
+   return headerKeys
+     .map((header) => {
+       const fieldName = typeof header === "string" ? header : header.key;
+@@ -16,17 +28,7 @@ export const csvGenerateRow = (
+       if (typeof value !== "string") {
+         value = String(value);
+       }
+-      /* RFC-4180
+-      6.  Fields containing line breaks (CRLF), double quotes, and commas should be enclosed in double-quotes.
+-      7.  If double-quotes are used to enclose fields, then a double-quote inside a field must be escaped by preceding it with
+-       another double quote. For example: "aaa","b""bb","ccc"
+-       In order to support something other than commas as delimiters, we will substitute delimiter for comma in rule 6,
+-       although use of a double quotes or CRLF as delimiter is unsupported. */
+-      if (needsQuoteWrapping.test(value)) {
+-        return `"${value.replace(/"/g, '""')}"`;
+-      } else {
+-        return value;
+-      }
++      return quoteField(value, delimiter);
+     })
+     .join(delimiter);
+ };
+@@ -50,7 +52,7 @@ export const csvGenerate = (
+ ) => {
+   const headerKeys = headers ?? getAllUniqueKeys(data);
+   const headerRow = headerKeys.map((header) =>
+-    typeof header === "string" ? header : header.label,
++    quoteField(typeof header === "string" ? header : header.label, delimiter),
+   );
+   const csv = data.map((row) => csvGenerateRow(row, headerKeys, delimiter));
+ 
+diff --git a/src/index.ts b/src/index.ts
+index 0911b5898bf77e0bacaaed56fe2d6825d5a582ea..17a91dcbbfe6a793b4b48efe8e04c8955a94c40e 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -22,18 +22,6 @@ const csvDownload = ({
+ }: CsvDownloadProps): void => {
+   const formattedFilename = getFilename(filename);
+ 
+-  if (data.length === 0) {
+-    triggerCsvDownload(
+-      headers
+-        ? headers
+-            .map((h) => (typeof h === "string" ? h : h.label))
+-            .join(delimiter)
+-        : "",
+-      formattedFilename,
+-    );
+-    return;
+-  }
+-
+   const csvAsString = csvGenerate(data, headers, delimiter);
+ 
+   triggerCsvDownload(csvAsString, formattedFilename);
+diff --git a/test/generate.spec.ts b/test/generate.spec.ts
+index 220bdf7ac03db67d4e2488de0a966431350f7e60..af1a7538922de141471174ffb6da60736b6631ac 100644
+--- a/test/generate.spec.ts
++++ b/test/generate.spec.ts
+@@ -119,4 +119,48 @@ describe("csvGenerate", () => {
+     const expectedCsv = `ID,Full Name,Age\r\n1,Alice,\r\n2,Bob,\r\n3,Charlie,`;
+     expect(csvGenerate(mockData, headers, ",")).toEqual(expectedCsv);
+   });
++
++  test("quotes a header label containing the delimiter", () => {
++    const headers: HeaderMapping[] = [
++      { key: "id", label: "ID" },
++      { key: "name", label: "Name, full" },
++    ];
++    expect(csvGenerate([{ id: 1, name: "Doe, Jane" }], headers, ",")).toEqual(
++      `ID,"Name, full"\r\n1,"Doe, Jane"`
++    );
++  });
++
++  test("quotes and escapes a header label containing a double-quote", () => {
++    const headers: HeaderMapping[] = [{ key: "size", label: 'Size (5")' }];
++    expect(csvGenerate([{ size: "x" }], headers, ",")).toEqual(
++      `"Size (5"")"\r\nx`
++    );
++  });
++
++  test("quotes a header label containing CRLF", () => {
++    const headers: HeaderMapping[] = [
++      { key: "id", label: "ID" },
++      { key: "name", label: "Name\r\n(full)" },
++    ];
++    expect(csvGenerate([{ id: 1, name: "Jane" }], headers, ",")).toEqual(
++      `ID,"Name\r\n(full)"\r\n1,Jane`
++    );
++  });
++
++  test("only quotes header labels containing the custom delimiter", () => {
++    const headers: HeaderMapping[] = [
++      { key: "name", label: "Name, full" },
++      { key: "city", label: "City; region" },
++    ];
++    expect(csvGenerate([{ name: "Jane", city: "Oslo" }], headers, ";")).toEqual(
++      `Name, full;"City; region"\r\nJane;Oslo`
++    );
++  });
++
++  test("quotes and escapes object keys used as headers", () => {
++    const mockData = [{ "Last, First": "Doe, Jane", 'Size (5")': "x" }];
++    expect(csvGenerate(mockData, undefined, ",")).toEqual(
++      `"Last, First","Size (5"")"\r\n"Doe, Jane",x`
++    );
++  });
+ });
+diff --git a/test/index.spec.ts b/test/index.spec.ts
+index 6cf93616798df6773b944a0537bf03a8a24ab297..6463b1162c67a2d6ad9dbd3195aed872bbdefc30 100644
+--- a/test/index.spec.ts
++++ b/test/index.spec.ts
+@@ -46,6 +46,19 @@ describe("csvDownload", () => {
+     csvDownload({ data: [] });
+   });
+ 
++  test("quotes header labels when data is empty", async () => {
++    csvDownload({
++      data: [],
++      headers: [
++        { key: "id", label: "ID" },
++        { key: "name", label: "Name, full" },
++      ],
++    });
++    expect(capturedBlob).not.toBe(null);
++    const generatedCsvString = await getBlobAsText(capturedBlob as Blob);
++    expect(generatedCsvString).toEqual(`ID,"Name, full"`);
++  });
++
+   test("with data, using comma delimiter as default", async () => {
+     csvDownload({ data: mockData });
+     expect(link.href).toContain("test/url");

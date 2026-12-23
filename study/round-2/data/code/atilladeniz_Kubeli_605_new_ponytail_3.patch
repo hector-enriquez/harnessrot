@@ -1,0 +1,109 @@
+diff --git a/src/lib/hooks/__tests__/useNodeShell.test.ts b/src/lib/hooks/__tests__/useNodeShell.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f77b4384c81be67786eb9e7ecb81389dace4b76e
+--- /dev/null
++++ b/src/lib/hooks/__tests__/useNodeShell.test.ts
+@@ -0,0 +1,37 @@
++import { renderHook, act } from "@testing-library/react";
++import { listen } from "@tauri-apps/api/event";
++import { useNodeShell } from "../useNodeShell";
++import type { ShellEvent } from "../../types";
++
++jest.mock("@tauri-apps/api/event", () => ({
++  listen: jest.fn(),
++}));
++
++jest.mock("../../tauri/commands", () => ({
++  nodeShellStart: jest.fn().mockResolvedValue(undefined),
++  nodeShellCleanup: jest.fn().mockResolvedValue(undefined),
++}));
++
++// Regression: see the matching useShell test.
++it("removes the old listener when reconnecting after a close", async () => {
++  const unlisten = jest.fn();
++  let emit!: (event: { payload: ShellEvent }) => void;
++  (listen as jest.Mock).mockImplementation((_event, handler) => {
++    emit = handler;
++    return Promise.resolve(unlisten);
++  });
++  const { result } = renderHook(() => useNodeShell("node-1", {}, "tab-1"));
++
++  await act(async () => {
++    await result.current.connect();
++  });
++  act(() => {
++    emit({ payload: { type: "Closed", data: { session_id: "tab-1", reason: null } } });
++  });
++  await act(async () => {
++    await result.current.connect();
++  });
++
++  expect(listen).toHaveBeenCalledTimes(2);
++  expect(unlisten).toHaveBeenCalledTimes(1);
++});
+diff --git a/src/lib/hooks/__tests__/useShell.test.ts b/src/lib/hooks/__tests__/useShell.test.ts
+index 5877492b0adc8b5201e0c5707d1e824326e27f75..d85fedd5500c08759d60dde1e5c85637841f8360 100644
+--- a/src/lib/hooks/__tests__/useShell.test.ts
++++ b/src/lib/hooks/__tests__/useShell.test.ts
+@@ -85,4 +85,21 @@ describe("useShell Closed events", () => {
+ 
+     expect(result.current.error).toBeNull();
+   });
++
++  // Regression: the closed session's listener survived, so with a stable tab
++  // session id every reconnect printed the output one more time.
++  it("removes the old listener when reconnecting after a close", async () => {
++    const result = await connected(jest.fn());
++    const unlisten = await (listen as jest.Mock).mock.results[0].value;
++
++    act(() => {
++      emit({ payload: { type: "Closed", data: { session_id: "s1", reason: null } } });
++    });
++    await act(async () => {
++      await result.current.connect();
++    });
++
++    expect(listen).toHaveBeenCalledTimes(2);
++    expect(unlisten).toHaveBeenCalledTimes(1);
++  });
+ });
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..da57486deaeaea7968f9d5520372060435f3b458 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -69,10 +69,11 @@ export function useNodeShell(
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
++    }
++    // Closed and failed sessions clear sessionIdRef but leave their listener
++    if (unlistenRef.current) {
++      unlistenRef.current();
++      unlistenRef.current = null;
+     }
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..291d279ff7d63baa7e00d38798821e7a35d518b4 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -98,10 +98,11 @@ export function useShell(
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
++      }
++      // Closed and failed sessions clear sessionIdRef but leave their listener
++      if (unlistenRef.current) {
++        unlistenRef.current();
++        unlistenRef.current = null;
+       }
+ 
+       // Use override or generate new session ID

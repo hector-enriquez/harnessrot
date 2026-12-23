@@ -1,0 +1,54 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..8bde9e192e1ed8c10064d2cd599759d0a023bbdf 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -44,10 +44,14 @@ async function fetchContent<T>(
+   fetch: ContentFetch,
+ ): Promise<T> {
+   const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
++  // `event.$fetch` merges the incoming headers in again on Nitro 2, so override them with `undefined` instead of
++  // deleting them. Skip this without an event: `$fetch` would send `undefined` as a literal string in the browser.
++  if (event) {
++    headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
++    // The internal request has its own body, so never inherit the incoming request's body framing headers
++    for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++      headers[name] = undefined
++    }
+   }
+ 
+   const url = `/__nuxt_content/${collection}/${path}`
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..606557793dc4e5c0008abe1ec3f17ad5eb3178e4 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -60,4 +60,26 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it('keeps the cleared headers as `undefined` to override the ones `event.$fetch` merges in', async () => {
++    await fetchDatabase(event, 'test')
++
++    const [, options] = $fetch.mock.calls[0]!
++    for (const name of ['accept-encoding', 'content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++      expect(options.headers).toHaveProperty(name, undefined)
++    }
++  })
++
++  it('only sends its own headers when there is no incoming request', async () => {
++    const fetch = vi.fn().mockResolvedValue([])
++    await fetchDatabase(undefined, 'test', fetch)
++    await fetchQuery(undefined, 'test', 'SELECT 1', fetch)
++
++    // `$fetch` passes the headers to `new Headers()`, which turns `undefined` into a string
++    const sent = fetch.mock.calls.map(([, , options]) => Object.fromEntries(new Headers(options.headers).entries()))
++    expect(sent).toEqual([
++      { 'content-type': 'text/plain' },
++      { 'content-type': 'application/json' },
++    ])
++  })
+ })

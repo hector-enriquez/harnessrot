@@ -1,0 +1,52 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..846fd8f4a4d2d5e82fd2cfbcffa6afe6b74d9d77 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -28,7 +28,13 @@ function getWebRequestHeaders(event: ContentEvent): Headers | undefined {
+ export const eventFetch: ContentFetch = <T>(event: ContentEvent | undefined, url: string, options: ContentFetchOptions) => {
+   const fetchOptions = options as NonNullable<Parameters<typeof $fetch>[1]>
+   const $eventFetch = event && !getWebRequestHeaders(event) ? (event as H3Event).$fetch : undefined
+-  return ($eventFetch ? $eventFetch(url, fetchOptions) : $fetch(url, fetchOptions)) as Promise<T>
++  if ($eventFetch) {
++    // Keep the `undefined` headers, they override the incoming ones that `event.$fetch` merges in
++    return $eventFetch(url, fetchOptions) as Promise<T>
++  }
++  // `new Headers()` turns `undefined` into the literal string 'undefined'
++  const headers = Object.fromEntries(Object.entries(options.headers).filter(([, value]) => value !== undefined)) as Record<string, string>
++  return $fetch(url, { ...fetchOptions, headers }) as Promise<T>
+ }
+ 
+ function getRequestHeaders(event: ContentEvent): Record<string, string | undefined> {
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..dd4ab4bec73ddc96adc33946d78cd8932a3df374 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -1,8 +1,12 @@
+ import { describe, it, expect, vi, beforeEach } from 'vitest'
+ import type { H3Event } from 'h3'
++import { mockNuxtImport } from '@nuxt/test-utils/runtime'
+ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
++const globalFetch = vi.hoisted(() => vi.fn())
++mockNuxtImport('$fetch', () => globalFetch)
++
+ const requestHeaders = {
+   'content-length': '700000',
+   'transfer-encoding': 'chunked',
+@@ -60,4 +64,15 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it.each([
++    ['without an event', undefined, {}],
++    ['with a web standard request event', { req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, { cookie: 'a=b', authorization: 'Bearer token' }],
++  ])('does not send literal `undefined` headers through the global `$fetch` %s', async (_, event, forwarded) => {
++    globalFetch.mockClear()
++    await fetchDatabase(event, 'test')
++
++    const [, options] = globalFetch.mock.calls[0]!
++    expect(Object.fromEntries(new Headers(options.headers))).toEqual({ 'content-type': 'text/plain', ...forwarded })
++  })
+ })

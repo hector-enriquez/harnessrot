@@ -1,0 +1,141 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..39a550392eb4ee9935b07ba3684708fa3db532d7 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -1835,6 +1835,50 @@ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts
+ });
+ 
+ describe('OpenAPIValidator', () => {
++  describe('.compileSchema', () => {
++    test('validates schemas that share properties, required and enum objects', () => {
++      const shared = {
++        type: 'object',
++        additionalProperties: false,
++        required: ['foo'],
++        properties: { foo: { type: 'string' }, 'a/b~c%': { enum: ['x'] } },
++      };
++      // dereferencing a $ref with a sibling description makes shallow copies like these
++      const validate = OpenAPIValidator.compileSchema(new Ajv({ strict: false }), {
++        type: 'object',
++        properties: {
++          active: { ...shared, description: 'Active style.' },
++          default: { ...shared, description: 'Default style.' },
++        },
++      });
++
++      for (const name of ['active', 'default']) {
++        expect(validate({ [name]: { foo: 'a', 'a/b~c%': 'x' } })).toBe(true);
++        expect(validate({ [name]: { foo: 1 } })).toBe(false);
++        expect(validate({ [name]: {} })).toBe(false);
++        expect(validate({ [name]: { foo: 'a', 'a/b~c%': 'y' } })).toBe(false);
++        expect(validate({ [name]: { foo: 'a', $ref: 'b' } })).toBe(false);
++      }
++    });
++
++    test('keeps shared const and enum values as data', () => {
++      const value = { a: 1 };
++      const validate = OpenAPIValidator.compileSchema(new Ajv({ strict: false }), {
++        properties: { x: { const: value }, y: { const: value }, z: { enum: [value] } },
++      });
++      expect(validate({ x: { a: 1 }, y: { a: 1 }, z: { a: 1 } })).toBe(true);
++      expect(validate({ y: { a: 2 } })).toBe(false);
++    });
++
++    test('handles cycles through a shared properties object', () => {
++      const properties: Record<string, unknown> = { name: { type: 'string' } };
++      properties.child = { type: 'object', description: 'Child node', properties };
++      const validate = OpenAPIValidator.compileSchema(new Ajv({ strict: false }), { type: 'object', properties });
++      expect(validate({ child: { child: { name: 'a' } } })).toBe(true);
++      expect(validate({ child: { child: { child: { name: 1 } } } })).toBe(false);
++    });
++  });
++
+   describe('customizeAjv', () => {
+     describe('using custom formats', () => {
+       const paths: OpenAPIV3_1.PathsObject = {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..64b7f2363881dfe4e755037c67b11664a5e8f9e3 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -115,6 +115,20 @@ const defaultFormats: Record<string, FormatDefinition<any>> = {
+   },
+ };
+ 
++// Keywords whose value maps names to schemas or name lists, so the value itself can't be a $ref
++const mapKeywords = [
++  'properties',
++  'patternProperties',
++  'definitions',
++  '$defs',
++  'dependencies',
++  'dependentSchemas',
++  'dependentRequired',
++];
++
++// Keywords whose value is plain data, where a $ref would be taken literally
++const dataKeywords = ['const', 'default', 'enum', 'discriminator'];
++
+ /**
+  * Class that handles JSON schema validation
+  *
+@@ -516,14 +530,14 @@ export class OpenAPIValidator<D extends Document = Document> {
+   }
+ 
+   /**
+-   * Produces a deep clone which replaces object reference cycles with JSONSchema refs.
++   * Produces a clone which replaces repeated schema objects, including cycles, with JSONSchema refs.
+    * This function is based on [cycle.js]{@link https://github.com/douglascrockford/JSON-js/blob/master/cycle.js}, which was referred by
+    * the [MDN]{@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value}.
+    * @param object An object for which to remove cycles
+    */
+   private static decycle(object: any): any {
+     const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
++    return (function derez(value, path, isMap = false) {
+       // The derez function recurses through the object, producing the deep copy.
+ 
+       let oldPath; // The path of an earlier occurance of value
+@@ -541,18 +555,21 @@ export class OpenAPIValidator<D extends Document = Document> {
+         !(value instanceof RegExp) &&
+         !(value instanceof String)
+       ) {
+-        // If the value is an object or array, look to see if we have already
++        // If the value is a schema, look to see if we have already
+         // encountered it. If so, return a {"$ref":PATH} object. This uses an
+-        // ES6 WeakMap.
++        // ES6 WeakMap. Maps and arrays are always copied, as a $ref is only
++        // valid in place of a schema.
+ 
+-        oldPath = objects.get(value);
+-        if (oldPath !== undefined) {
+-          return { $ref: oldPath };
+-        }
++        if (!isMap && !Array.isArray(value)) {
++          oldPath = objects.get(value);
++          if (oldPath !== undefined) {
++            return { $ref: oldPath };
++          }
+ 
+-        // Otherwise, accumulate the unique value and its path.
++          // Otherwise, accumulate the unique value and its path.
+ 
+-        objects.set(value, path);
++          objects.set(value, path);
++        }
+ 
+         // If it is an array, replicate the array.
+ 
+@@ -565,7 +582,12 @@ export class OpenAPIValidator<D extends Document = Document> {
+           // If it is an object, replicate the object.
+           nu = {};
+           Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
++            if (!isMap && dataKeywords.includes(name)) {
++              nu[name] = value[name];
++              return;
++            }
++            const pointer = encodeURIComponent(name.replace(/~/g, '~0').replace(/\//g, '~1'));
++            nu[name] = derez(value[name], path + '/' + pointer, !isMap && mapKeywords.includes(name));
+           });
+         }
+         return nu;

@@ -1,0 +1,156 @@
+diff --git a/src/lib/hooks/__tests__/shellReconnect.test.ts b/src/lib/hooks/__tests__/shellReconnect.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..06dc3ac8b3f06617fbdea0cc456f5e378c002b2d
+--- /dev/null
++++ b/src/lib/hooks/__tests__/shellReconnect.test.ts
+@@ -0,0 +1,98 @@
++import { renderHook, act } from "@testing-library/react";
++import { listen } from "@tauri-apps/api/event";
++import { useShell } from "../useShell";
++import { useNodeShell } from "../useNodeShell";
++import { nodeShellStart, shellStart } from "../../tauri/commands";
++import type { ShellEvent } from "../../types";
++
++jest.mock("@tauri-apps/api/event", () => ({
++  listen: jest.fn(),
++}));
++
++jest.mock("../../tauri/commands", () => ({
++  shellStart: jest.fn(),
++  shellSendInput: jest.fn().mockResolvedValue(undefined),
++  shellResize: jest.fn().mockResolvedValue(undefined),
++  shellClose: jest.fn().mockResolvedValue(undefined),
++  getPodContainers: jest.fn().mockResolvedValue(["app"]),
++  nodeShellStart: jest.fn(),
++  nodeShellCleanup: jest.fn().mockResolvedValue(undefined),
++}));
++
++type Handler = (event: { payload: ShellEvent }) => void;
++type OutputOptions = { onOutput: (data: string) => void };
++
++const SESSION_ID = "tab-1";
++
++// Regression: a closed session kept its event listener, so every reconnect in
++// the same tab (same session ID) printed the output one more time.
++describe.each([
++  {
++    name: "useShell",
++    useHook: (options: OutputOptions) => useShell("default", "my-pod", options, SESSION_ID),
++    start: shellStart as jest.Mock,
++  },
++  {
++    name: "useNodeShell",
++    useHook: (options: OutputOptions) => useNodeShell("my-node", options, SESSION_ID),
++    start: nodeShellStart as jest.Mock,
++  },
++])("$name reconnect", ({ useHook, start }) => {
++  // Mirrors the Tauri event bus: every registered listener gets every event.
++  const listeners = new Map<string, Set<Handler>>();
++
++  const emit = (payload: ShellEvent) =>
++    act(() => {
++      const handlers = Array.from(listeners.get(`shell-${SESSION_ID}`) ?? []);
++      handlers.forEach((handler) => handler({ payload }));
++    });
++
++  beforeEach(() => {
++    listeners.clear();
++    start.mockReset().mockResolvedValue(undefined);
++    (listen as jest.Mock).mockImplementation(async (event: string, handler: Handler) => {
++      const handlers = listeners.get(event) ?? new Set<Handler>();
++      listeners.set(event, handlers.add(handler));
++      return () => handlers.delete(handler);
++    });
++  });
++
++  const setup = async () => {
++    const onOutput = jest.fn();
++    const { result } = renderHook(() => useHook({ onOutput }));
++    // Let the container fetch of useShell settle
++    await act(async () => {});
++    const connect = () => act(() => result.current.connect());
++    return { result, onOutput, connect };
++  };
++
++  it.each([null, "connection reset"])(
++    "delivers output once after reconnecting (close reason: %s)",
++    async (reason) => {
++      const { result, onOutput, connect } = await setup();
++
++      for (let i = 0; i < 3; i++) {
++        await connect();
++        emit({ type: "Started", data: { session_id: SESSION_ID } });
++        expect(result.current.isConnected).toBe(true);
++
++        onOutput.mockClear();
++        emit({ type: "Output", data: "x" });
++        expect(onOutput).toHaveBeenCalledTimes(1);
++
++        emit({ type: "Closed", data: { session_id: SESSION_ID, reason } });
++      }
++    }
++  );
++
++  it("delivers output once when the previous start failed", async () => {
++    const { onOutput, connect } = await setup();
++
++    start.mockRejectedValueOnce(new Error("pod not found"));
++    await connect();
++    await connect();
++
++    emit({ type: "Output", data: "x" });
++    expect(onOutput).toHaveBeenCalledTimes(1);
++  });
++});
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..3f99a9b235e13461bbbbec55c1d10b591cb03c5a 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -66,13 +66,17 @@ export function useNodeShell(
+   const connect = useCallback(async () => {
+     if (!nodeName || isConnected || isConnecting) return;
+ 
++    // Drop the previous listener even when no session is active: a closed or
++    // failed session clears sessionIdRef but leaves its listener registered,
++    // and reconnecting under the same session ID would deliver events twice.
++    if (unlistenRef.current) {
++      unlistenRef.current();
++      unlistenRef.current = null;
++    }
++
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
+     }
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..4875dee124d1cfd43379070248bed2a56352f174 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -95,13 +95,17 @@ export function useShell(
+     async (connectOptions: Partial<Omit<ShellOptions, "namespace" | "pod_name">> = {}) => {
+       if (!namespace || !podName || isConnected || isConnecting) return;
+ 
++      // Drop the previous listener even when no session is active: a closed or
++      // failed session clears sessionIdRef but leaves its listener registered,
++      // and reconnecting under the same session ID would deliver events twice.
++      if (unlistenRef.current) {
++        unlistenRef.current();
++        unlistenRef.current = null;
++      }
++
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
+       }
+ 
+       // Use override or generate new session ID

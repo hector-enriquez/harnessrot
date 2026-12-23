@@ -1,0 +1,142 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..99db5864518271f900b18f01a7d332bc0c10297b 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -1835,6 +1835,54 @@ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts
+ });
+ 
+ describe('OpenAPIValidator', () => {
++  describe('.compileSchema', () => {
++    // dereferencing a $ref with siblings makes a shallow copy which shares the nested objects of the target
++    test('handles schemas sharing nested objects', () => {
++      const style = {
++        type: 'object',
++        additionalProperties: false,
++        properties: { foo: { type: 'string' }, bar: { enum: [{ a: 1 }] } },
++        required: ['foo'],
++      };
++      const validate = OpenAPIValidator.compileSchema(new Ajv({ strict: false }), {
++        type: 'object',
++        properties: {
++          active: { ...style, description: 'Active style.' },
++          default: { ...style, description: 'Default style.' },
++        },
++      });
++
++      expect(validate({ active: { foo: 'a' }, default: { foo: 'b', bar: { a: 1 } } })).toBe(true);
++      expect(validate({ default: { foo: 1 } })).toBe(false);
++      expect(validate({ default: {} })).toBe(false);
++      expect(validate({ default: { foo: 'b', bar: { a: 2 } } })).toBe(false);
++      expect(validate({ default: { foo: 'b', baz: 1 } })).toBe(false);
++    });
++
++    test('handles recursive $ref with description', async () => {
++      const definition = (await dereference({
++        components: {
++          schemas: {
++            Node: {
++              type: 'object',
++              properties: {
++                value: { type: 'number' },
++                next: { $ref: '#/components/schemas/Node', description: 'Next node' },
++              },
++              required: ['value'],
++            },
++          },
++        },
++        // eslint-disable-next-line @typescript-eslint/no-explicit-any
++      })) as any;
++      const validate = OpenAPIValidator.compileSchema(new Ajv({ strict: false }), definition.components.schemas.Node);
++
++      expect(validate({ value: 1, next: { value: 2, next: { value: 3 } } })).toBe(true);
++      expect(validate({ value: 1, next: { value: 2, next: { value: 'x' } } })).toBe(false);
++      expect(validate({ value: 1, next: { value: 2, next: {} } })).toBe(false);
++    });
++  });
++
+   describe('customizeAjv', () => {
+     describe('using custom formats', () => {
+       const paths: OpenAPIV3_1.PathsObject = {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..b05263160cb1e6862d1b74f0b4b858867f1f57b2 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -115,6 +115,20 @@ const defaultFormats: Record<string, FormatDefinition<any>> = {
+   },
+ };
+ 
++// JSON schema keywords whose value is a map of names, not a schema: a $ref in its place would be read as a name
++const schemaMapKeywords = [
++  'properties',
++  'patternProperties',
++  'definitions',
++  '$defs',
++  'dependencies',
++  'dependentSchemas',
++  'dependentRequired',
++];
++
++// JSON schema keywords whose value is plain data, where a $ref would not be resolved
++const schemaDataKeywords = ['enum', 'const', 'default', 'discriminator'];
++
+ /**
+  * Class that handles JSON schema validation
+  *
+@@ -516,14 +530,15 @@ export class OpenAPIValidator<D extends Document = Document> {
+   }
+ 
+   /**
+-   * Produces a deep clone which replaces object reference cycles with JSONSchema refs.
++   * Produces a deep clone which replaces repeated references to the same schema, including cycles, with JSONSchema refs.
++   * Only schemas are replaced, since a $ref is not valid in place of e.g. a `properties` map or a `required` array.
+    * This function is based on [cycle.js]{@link https://github.com/douglascrockford/JSON-js/blob/master/cycle.js}, which was referred by
+    * the [MDN]{@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value}.
+    * @param object An object for which to remove cycles
+    */
+   private static decycle(object: any): any {
+     const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
++    return (function derez(value, path, isSchemaMap = false) {
+       // The derez function recurses through the object, producing the deep copy.
+ 
+       let oldPath; // The path of an earlier occurance of value
+@@ -541,18 +556,20 @@ export class OpenAPIValidator<D extends Document = Document> {
+         !(value instanceof RegExp) &&
+         !(value instanceof String)
+       ) {
+-        // If the value is an object or array, look to see if we have already
++        // If the value is a schema, look to see if we have already
+         // encountered it. If so, return a {"$ref":PATH} object. This uses an
+         // ES6 WeakMap.
+ 
+-        oldPath = objects.get(value);
+-        if (oldPath !== undefined) {
+-          return { $ref: oldPath };
+-        }
++        if (!isSchemaMap && !Array.isArray(value)) {
++          oldPath = objects.get(value);
++          if (oldPath !== undefined) {
++            return { $ref: oldPath };
++          }
+ 
+-        // Otherwise, accumulate the unique value and its path.
++          // Otherwise, accumulate the unique value and its path.
+ 
+-        objects.set(value, path);
++          objects.set(value, path);
++        }
+ 
+         // If it is an array, replicate the array.
+ 
+@@ -565,7 +582,10 @@ export class OpenAPIValidator<D extends Document = Document> {
+           // If it is an object, replicate the object.
+           nu = {};
+           Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
++            nu[name] =
++              !isSchemaMap && schemaDataKeywords.includes(name)
++                ? value[name]
++                : derez(value[name], path + '/' + name, !isSchemaMap && schemaMapKeywords.includes(name));
+           });
+         }
+         return nu;
