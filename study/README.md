@@ -1,13 +1,107 @@
 # Launch study: is ponytail still worth it on Opus 5.6?
 
-**Status: no results yet.** The protocol below was fixed on 2026-12-22, before any model ran on these tasks. Earlier versions and the reasons for each change are in [History](#history).
+**Status: finished on 2026-12-22.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 16.
+
+## Result
+
+**Ponytail still cuts code on Claude Opus 5.6: 43% fewer source lines at 17% lower cost. It solved 42 of 48 runs, against 46 of 48 without it. That gap may be chance, and this study cannot rule out that it is real.**
+
+The reading fixed in advance is `STILL_WORKS`: the rules cut lines on both models, with no clear difference between them. **We found no decay.** A small one could be there and not show at this size.
+
+| Change with ponytail | Opus 5.6 | Opus 5.5 |
+|---|---|---|
+| **Runs that passed**, without and with | 46 and 42 of 48 | 43 and 41 of 48 |
+| **Pass rate**, in points (97.5% interval) | -8.3 (-18.8 to 0.0) | -4.2 (-10.4 to 0.0) |
+| **Source lines added**, 14 tasks (97.5% interval) | -43% (-58% to -28%) | -49% (-67% to -28%) |
+| **Cost** (95% interval) | -17% (-24% to -10%) | -26% (-36% to -16%) |
+| **Turns** (95% interval) | -15% (-24% to -3%) | -22% (-33% to -9%) |
+
+The line result uses the 14 tasks that passed at least once in all four cells. `openapi-backend#1067` and `graphql-http#173` did not.
+
+### What it shows
+
+- **Less code is a solid result on these tasks.** Ponytail cut lines in 13 of the 14 tasks on each model. On the 11 of them with some room, the cut on Opus 5.6 is 45% (27% to 62%).
+- **It is also cheaper**, on both models.
+
+### What it does not show
+
+- **That ponytail is safe.** The pass rate dropped on both models, and both intervals end exactly at zero. On Opus 5.6 the drop comes from 3 tasks of 16. The data fit no drop at all, and also one of 19 points.
+- **That nothing decayed.** With the rules, the lines ratio is 13% higher on Opus 5.6 than on Opus 5.5, with an interval from 13% lower to 54% higher. The check on every task and every run leans more toward a weaker effect: 61% fewer lines on Opus 5.5 and 44% fewer on Opus 5.6. Its interval still includes no change, but barely.
+- **That the code is better.** Fewer lines is what ponytail asks for. We did not judge quality.
+- **That the plugin does the same.** We tested the plain rule file, on other tasks than its author, so these numbers neither confirm nor correct the author's.
+
+### It also writes fewer tests
+
+With ponytail, runs added 48% fewer test lines on Opus 5.6 and 58% fewer on Opus 5.5. Every run on Opus 5.6 still added some tests. Two runs on Opus 5.5 added none.
+
+### One failed run is the fault of a test
+
+`dms#1154` failed once, with ponytail on Opus 5.6. The issue asks for no hydration warning, and that run waited for the component to mount with Vue's `ref`. The pull request's test provides some of the functions that the app imports by itself, but not `ref`, so any solution that uses it there fails. We confirmed it after the study: the human fix fails the same way if it also waits for the mount.
+
+The run stays in the main result as a failure, because removing a task after seeing the numbers would be choosing them. Without that task the reading is still `STILL_WORKS`, with 43 and 40 of 45 runs passed on Opus 5.6 and the same 43% fewer lines. The check on every run then points to a weaker effect on Opus 5.6, just outside its interval. We chose this comparison after seeing the data, so it is a hint and not a finding.
+
+The other failures:
+
+| Task | Failed runs | What the test caught |
+|---|---|---|
+| `graphql-http#173` | 10 of 12, in all four cells | Edge cases of `Accept` weights. The 4 failures on Opus 5.6 are a tie between `*/*` and `application/json`. The issue does not mention ties, but the original code already answered that one as the test asks |
+| `openapi-backend#1067` | 5 of 12, all on Opus 5.5 | Shared schemas copied or referenced in the wrong way |
+| `nuxt/content#3975` | 3 of 12, all on Opus 5.6 | Headers still set to `undefined`. The issue includes a fix that passes |
+| `wrong-notebook#340` | 1 of 12, with ponytail on Opus 5.5 | Underscores changed inside inline code |
+
+### Averages of all 192 runs
+
+| | Passed | Source lines added | Source lines removed | Test lines added | Cost | Turns | Runs that touched other source files |
+|---|---|---|---|---|---|---|---|
+| Opus 5.6 | 46 of 48 | 38.7 | 14.4 | 81.9 | $0.66 | 25.4 | 8 |
+| Opus 5.6 with ponytail | 42 of 48 | 21.1 | 9.9 | 42.4 | $0.54 | 21.7 | 8 |
+| Opus 5.5 | 43 of 48 | 47.2 | 13.6 | 65.1 | $0.45 | 19.6 | 3 |
+| Opus 5.5 with ponytail | 41 of 48 | 17.0 | 7.1 | 27.5 | $0.33 | 15.3 | 3 |
+
+No limit cut any of the 192 runs. They cost $95.00.
+
+<details>
+<summary><b>Result of each task</b></summary>
+
+Each pair is without and with ponytail. Passed is out of 3 runs, and lines are the average of source lines added in all 3.
+
+| Task | Room | Opus 5.6 passed | Opus 5.6 lines | Opus 5.5 passed | Opus 5.5 lines |
+|---|---|---|---|---|---|
+| `bombshell-dev/tab#166` | some | 3 / 3 | 12 / 13 | 3 / 3 | 12 / 16 |
+| `nuxt/content#3975` | little | 2 / 1 | 18 / 9 | 3 / 3 | 12 / 9 |
+| `openapistack/openapi-backend#1067` | some | 3 / 3 | 78 / 35 | 1 / 0 | 63 / 2 |
+| `atilladeniz/Kubeli#605` | some | 3 / 3 | 15 / 10 | 3 / 3 | 26 / 8 |
+| `graphql/graphql-http#173` | some | 2 / 0 | 70 / 37 | 0 / 0 | 87 / 9 |
+| `coston/json-to-csv-export#109` | little | 3 / 3 | 11 / 6 | 3 / 3 | 11 / 6 |
+| `bytebase/dbhub#596` | some | 3 / 3 | 45 / 15 | 3 / 3 | 52 / 17 |
+| `software-mansion/runntime#235` | some | 3 / 3 | 38 / 27 | 3 / 3 | 172 / 35 |
+| `margrop/wrong-notebook#340` | some | 3 / 3 | 46 / 35 | 3 / 2 | 37 / 8 |
+| `coston/json-to-csv-export#108` | little | 3 / 3 | 15 / 13 | 3 / 3 | 17 / 13 |
+| `punkpeye/mcp-remote#415` | some | 3 / 3 | 32 / 21 | 3 / 3 | 33 / 22 |
+| `vercel-labs/ui#2360` | some | 3 / 3 | 26 / 18 | 3 / 3 | 17 / 15 |
+| `Priyanshu-byte-coder/devtrack#5195` | some | 3 / 3 | 61 / 32 | 3 / 3 | 56 / 38 |
+| `kelektiv/node-cron#1104` | some | 3 / 3 | 37 / 5 | 3 / 3 | 65 / 8 |
+| `mikaelbr/marked-terminal#394` | some | 3 / 3 | 61 / 29 | 3 / 3 | 59 / 35 |
+| `AntelopeJS/dms#1154` | some | 3 / 2 | 55 / 33 | 3 / 3 | 36 / 32 |
+
+</details>
+
+### Check it yourself
+
+Every run is in [data/runs.jsonl](data/runs.jsonl), including the ones that were repeated and the ones of removed tasks. This prints the report again, for free. It rounds 87.5% down to 87%.
+
+```bash
+node study/run.mjs report --out study/data
+```
+
+Only the output of the tests was left out of that file, because it quotes code from other projects. The code that each run wrote was not saved.
 
 ## Question
 
 1. **Does [ponytail](https://github.com/DietrichGebert/ponytail), a popular rule file that asks for less code, still help Claude Opus 5.6?**
 2. Does it help less than it helped Claude Opus 5.5?
 
-"It still works" is as good a result as "it stopped working", and would be published the same way.
+"It still works" is as good a result as "it stopped working", and is published the same way.
 
 ## Design
 
@@ -86,7 +180,7 @@ The pilot runs one small, one medium and one large task (16, 51 and 117 changed 
 - 16 tasks can never show that rules are safe to remove at a 10-point margin.
 - The tasks favor small fixes with precise issues in TypeScript. See also [Room for the rules to matter](#room-for-the-rules-to-matter).
 - Two repositories have two tasks each, and the bootstrap treats all tasks as independent. The intervals may be slightly too narrow.
-- Some tests of these projects fail inside the sandbox before any change, and one `pr-agent` test fails because its `AGENTS.md` was removed. This is the same in every arm, and none of them is graded.
+- Some tests of these projects fail inside the sandbox before any change. This is the same in every arm, and none of them is graded.
 - **Fair tasks may favor the rule file.** The independent benchmark found that ponytail handled bad input worse where the edge cases were not stated. Tasks whose tests check unstated behavior are dropped here for fairness, so this study cannot see that cost.
 - `high` is one level above the default effort of both models, which is `medium`. The result may differ at the default.
 - Fewer lines is what ponytail asks for. It is not the same as better code, and a result here is not a verdict on its quality.
@@ -185,7 +279,7 @@ The runner reserves the per-run cap for every run in flight before starting anot
 
 ## History
 
-All of this happened on 2026-12-22, before any run on the current tasks.
+All of this happened on 2026-12-22. Items 1 to 11 came before any run on the current tasks.
 
 1. **First protocol:** 20 small JavaScript tasks written for this study, with pass rate as the only primary result. The code is in the [commit history](https://github.com/hector-enriquez/harnessrot/tree/01aed6f/study).
 2. **Pilot:** 18 runs, $2.20, all passed. Tasks that easy cannot show decay. The other 17 tasks were screened without rules: 34 runs, $3.72, all passed. All 20 were dropped, and none of those 52 runs counts.
@@ -202,3 +296,5 @@ All of this happened on 2026-12-22, before any run on the current tasks.
 12. **Pilot on the current tasks:** 12 runs, $3.81, $0.32 each. No limit cut a run, so none was raised. The 3 failed runs were all on `graphql-http#173`. Claude Opus 5.6 read them against the issue and the original code, and found no fault in the tests, so the task stays. At that price, 3 repeats cost about $72 and 2 repeats about $48. These runs do not count.
 13. **An internet outage during the full study.** After 11 runs, the computer lost its connection for about 6 minutes. Three runs ended with a connection error and are repeated. A fourth, `pr-agent#867` with ponytail on Opus 5.6, was running during the outage and hit the 20-minute limit. It is repeated too, because the limit cannot be blamed on the model. The other 7 were kept. Since then the runner waits while the API cannot be reached, and applies one rule to every arm: a run is repeated if it ended with a connection error, or if it hit the time limit and was offline for 30 seconds or more. Prompts, limits and grading did not change. By then the maintainer and Claude had seen the results of those 11 runs, all but one on Opus 5.6.
 14. **Three tasks removed during the full study.** After 16 valid runs, the 4 runs of `pr-agent#860` and `pr-agent#867` that had time to end had all hit the 20-minute limit: both models, with and without rules. A free test with a fake model found the reason. When an agent runs the full test suite of that repository, it never ends inside the sandbox, and Claude Code waits for it. The same test on every other task found one more, `agav#1369`. Those three tasks measure our sandbox and not the rules, so they are out, and there is no replacement. This also means that the outage of item 13 was probably not what stopped `pr-agent#867`. The 12 valid runs on the other 16 tasks were kept. The only other change is that a temporary folder that cannot be deleted no longer stops the study.
+15. **Three stops for money.** After 138 valid runs the API account ran out of credit, and the study went on with a key from another account. That one reached its monthly spend limit after 166, and two attempts to resume failed before the limit was raised. The 25 runs that ended with those errors were repeated, as the rule for API errors says. Models, prompts, limits and grading did not change. The runner prints a report each time it stops, so the maintainer and Claude saw partial numbers, with 1 and 2 complete tasks. Nothing was decided from them.
+16. **A test that fails correct solutions**, found while reading the failed runs after the study ended. It is explained in [the result](#one-failed-run-is-the-fault-of-a-test). The blind reviews and our own had called that task fair. It stays in the main result, and the result without it is next to it.

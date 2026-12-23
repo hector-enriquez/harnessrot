@@ -100,7 +100,7 @@ The schema does not exist yet. Each report will record:
 
 ## Launch study (first entry in reports/)
 
-Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? The protocol is in [study/README.md](study/README.md).
+Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? It still cuts code there, and we found no decay. The result, its limits and the protocol are in [study/README.md](study/README.md).
 
 ## Not in v0.1
 

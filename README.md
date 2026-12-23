@@ -13,7 +13,7 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-> **Status: design stage.** The command-line tool does not work yet, and the launch study has no results yet.
+> **Status: design stage.** The command-line tool does not work yet, and the [launch study](study/README.md#result) is finished.
 
 Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot will measure which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
 
@@ -45,7 +45,8 @@ The first version will measure each rule file as a whole. Testing it section by 
 | **Rule file** | [ponytail](https://github.com/DietrichGebert/ponytail) |
 | **Measures** | Tasks solved, lines added and cost, always reported together |
 | **Tasks** | 16 real issues from TypeScript repositories, graded with the tests of the pull request that fixed each one |
-| **Results** | None yet. The [protocol](study/README.md) and the way to read the results were written first |
+| **Result** | **It still works, and we found no decay.** On Opus 5.6, ponytail cut 43% of the source lines and 17% of the cost. It solved 42 of 48 runs, against 46 without it, a gap that may be chance. On Opus 5.5 it cut 49% and 26%, and solved 41 against 43 |
+| **Read more** | [Full result and its limits](study/README.md#result). The protocol and the way to read the results were written first |
 
 ## Agents
 
