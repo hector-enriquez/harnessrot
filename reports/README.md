@@ -1,7 +1,10 @@
-# Reports
+# Repeats of the study
 
-This folder will hold reproducible decay reports, one per model change and rule file.
+This folder is for repeats done by other people. There are none yet.
 
-**Not open yet.** The format, `schema.json`, will be published with the first report, which comes from the [launch study](../study/README.md). [DESIGN.md](../DESIGN.md) lists the fields it will need.
+A repeat can change one thing: the model, the effort, the rule file, the agent or the tasks. A result that disagrees with ours is as welcome as one that agrees.
 
-Want a rule file or model change covered? [Suggest it](https://github.com/hector-enriquez/harnessrot/issues/new?template=study-idea.yml).
+1. [Open an issue](https://github.com/hector-enriquez/harnessrot/issues/new?template=replication.yml) first, and say what you will change.
+2. Follow [the steps to run it](../study/README.md#run-it). Paid runs use your own API key. Our 192 runs cost $95, and 12 pilot runs cost $3.81.
+3. **Save the code that each run writes.** We did not, and it is the biggest gap in our study.
+4. Send a pull request with a folder that has your `config.json`, your `runs.jsonl` and a short `README.md`: dates, models, what you changed and what you found. Remove private data first.

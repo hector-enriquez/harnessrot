@@ -1,8 +1,8 @@
 {
   "name": "harnessrot",
   "version": "0.0.1",
-  "description": "Find out which of your agent rules (AGENTS.md, CLAUDE.md, skills) your new model has outgrown. Design stage.",
-  "keywords": ["claude-code", "codex", "agents-md", "claude-md", "agent-skills", "evals"],
+  "description": "Do agent rules (AGENTS.md, CLAUDE.md) still help after a model change? A study of ponytail on Claude Opus 5.6 and 5.5, with all its data.",
+  "keywords": ["claude-code", "agents-md", "claude-md", "ponytail", "evals"],
   "homepage": "https://github.com/hector-enriquez/harnessrot#readme",
   "repository": { "type": "git", "url": "git+https://github.com/hector-enriquez/harnessrot.git" },
   "bugs": { "url": "https://github.com/hector-enriquez/harnessrot/issues" },
@@ -10,7 +10,7 @@
   "license": "MIT",
   "type": "module",
   "bin": { "harnessrot": "bin/harnessrot.js" },
-  "files": ["bin"],
-  "scripts": { "test": "node --test study/network.test.mjs study/stats.test.mjs scripts/check-repo.test.mjs" },
+  "files": ["bin", "core", "adapters", "pricing"],
+  "scripts": { "test": "node --test test/audit.test.mjs study/network.test.mjs study/stats.test.mjs scripts/check-repo.test.mjs" },
   "engines": { "node": ">=20" }
 }
