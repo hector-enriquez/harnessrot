@@ -1,0 +1,115 @@
+diff --git a/src/connectors/__tests__/sqlite.integration.test.ts b/src/connectors/__tests__/sqlite.integration.test.ts
+index 8d929fdaf6522bbb5a469ceec32bfd7d83b40da4..ab67b927b4ee119855cece454a6339d7602f98db 100644
+--- a/src/connectors/__tests__/sqlite.integration.test.ts
++++ b/src/connectors/__tests__/sqlite.integration.test.ts
+@@ -392,6 +392,42 @@ describe("SQLite Connector Integration Tests", () => {
+         await expectReturningRows("native");
+       });
+ 
++      // Same writes behind a CTE: affected-row counts without RETURNING, rows with it
++      const expectCteWrites = async () => {
++        const run = async (sql: string) =>
++          (await sqliteTest.connector.executeSQL(sql, { maxRows: 1 })).resultSets[0];
++        await run("CREATE TABLE cte_dml (a INTEGER PRIMARY KEY, b TEXT)");
++        try {
++          for (const write of [
++            "INSERT INTO cte_dml(a) SELECT a FROM c",
++            "REPLACE INTO cte_dml(a) SELECT a FROM c",
++            "UPDATE cte_dml SET b = 'returning' WHERE a IN (SELECT a FROM c)",
++            "DELETE FROM cte_dml WHERE a IN (SELECT a FROM c)",
++          ]) {
++            const result = await run(`WITH c AS (SELECT 1 AS a UNION SELECT 2) ${write}`);
++            expect(result.rows, write).toEqual([]);
++            expect(result.rowCount, write).toBe(2);
++          }
++
++          const returning = await run(
++            "WITH c AS (SELECT 3 AS a) INSERT INTO cte_dml(a) SELECT a FROM c RETURNING a"
++          );
++          expect(returning.rows.map((row) => Number(row.a))).toEqual([3]);
++
++          // A quoted write keyword, or the replace() function, does not make a SELECT a write
++          const select = await run(
++            `WITH c AS (SELECT replace('insert', 'in', 'up') AS "delete") SELECT "delete" AS v FROM c`
++          );
++          expect(select.rows.map((row) => row.v)).toEqual(["upsert"]);
++        } finally {
++          await run("DROP TABLE cte_dml");
++        }
++      };
++
++      it("should report affected rows for CTE-prefixed writes", async () => {
++        await expectCteWrites();
++      });
++
+       it("should do the same on a runtime without StatementSync.columns() (Node 22.5 - 22.16)", async () => {
+         // Hide columns() the way an older runtime lacks it, so both
+         // returnsRows() and readRows() take their fallback paths.
+@@ -408,6 +444,7 @@ describe("SQLite Connector Integration Tests", () => {
+             "undefined"
+           );
+           await expectReturningRows("fallback");
++          await expectCteWrites();
+ 
+           // A word inside a string, comment or quoted identifier is not the keyword
+           const plain = await sqliteTest.connector.executeSQL(
+diff --git a/src/connectors/sqlite/index.ts b/src/connectors/sqlite/index.ts
+index e5bcfb6a8618c8843dd90a38a92bdaabd77acb37..ab3dc640add4ec089da6e996d5c3dc7d38b2b960 100644
+--- a/src/connectors/sqlite/index.ts
++++ b/src/connectors/sqlite/index.ts
+@@ -512,9 +512,10 @@ export class SQLiteConnector implements Connector {
+    * classified on the comment/string-stripped text so a leading attribution
+    * comment cannot hide a SELECT, matching the row limiter and the read-only
+    * classifier. Every PRAGMA counts: `all()` runs a pragma that reports nothing
+-   * just as well, returning no rows. A DML statement counts when it carries a
+-   * RETURNING clause; the stripped text has no strings, comments or quoted
+-   * identifiers left, so the word can only be the keyword.
++   * just as well, returning no rows. A DML statement, with or without a leading
++   * CTE, counts only when it carries a RETURNING clause; the stripped text has
++   * no strings, comments or quoted identifiers left, so the word can only be
++   * the keyword.
+    */
+   private returnsRows(prepared: StatementSync, statement: string): boolean {
+     const withColumns = prepared as unknown as { columns?: () => unknown[] };
+@@ -522,27 +523,36 @@ export class SQLiteConnector implements Connector {
+       return true;
+     }
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
++    if (this.isDMLStatement(statement)) {
++      return /\breturning\b/.test(stripped);
++    }
+     return (
+       stripped.startsWith("select") ||
+       stripped.startsWith("with") ||
+       stripped.startsWith("explain") ||
+       stripped.startsWith("analyze") ||
+-      stripped.startsWith("pragma") ||
+-      (/^(?:insert|update|delete|replace)\b/.test(stripped) && /\breturning\b/.test(stripped))
++      stripped.startsWith("pragma")
+     );
+   }
+ 
+   /**
+-   * Check if a stripped SQL statement is a Data Manipulation Language (DML)
+-   * statement (INSERT, UPDATE, DELETE, REPLACE) without RETURNING.
++   * Check if a SQL statement is a Data Manipulation Language (DML) statement
++   * (INSERT, UPDATE, DELETE, REPLACE), optionally introduced by a CTE.
+    * DDL (CREATE, DROP, ALTER) and other statements are not DML.
+    *
++   * After WITH, a write keyword anywhere is the statement's own: SQLite allows
++   * only SELECT in a CTE body, and INSERT/UPDATE/DELETE are reserved words.
++   * REPLACE is not (`replace()` is a function), so it must be followed by INTO.
++   *
+    * This is needed because SQLite's `sqlite3_changes()` is connection-level
+    * and retains the stale count from previous DML operations across DDL calls.
+    */
+   private isDMLStatement(statement: string): boolean {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+-    return /^(?:insert|update|delete|replace)\b/.test(stripped);
++    return (
++      /^(?:insert|update|delete|replace)\b/.test(stripped) ||
++      (/^with\b/.test(stripped) && /\b(?:insert|update|delete|replace\s+into)\b/.test(stripped))
++    );
+   }
+ 
+   async executeSQL(sql: string, options: ExecuteOptions, parameters?: any[]): Promise<SQLResult> {

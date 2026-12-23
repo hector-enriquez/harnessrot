@@ -1,0 +1,66 @@
+diff --git a/src/connectors/__tests__/sqlite.integration.test.ts b/src/connectors/__tests__/sqlite.integration.test.ts
+index 8d929fdaf6522bbb5a469ceec32bfd7d83b40da4..0d93eb7967522cb792fb29b464c2059c5a7fda93 100644
+--- a/src/connectors/__tests__/sqlite.integration.test.ts
++++ b/src/connectors/__tests__/sqlite.integration.test.ts
+@@ -386,6 +386,21 @@ describe("SQLite Connector Integration Tests", () => {
+           {}
+         );
+         expect(Number(age.resultSets[0].rows[0].age)).toBe(22);
++
++        // CTE-prefixed writes report the changed rows; RETURNING and SELECT return theirs
++        const cte = await sqliteTest.connector.executeSQL(
++          `WITH c AS (SELECT 'cte-${tag}' AS n) INSERT INTO users (name, email, age) SELECT n, n, 1 FROM c;
++           WITH c AS (SELECT 'cte-${tag}' AS n) UPDATE users SET age = 2 WHERE email IN (SELECT n FROM c) RETURNING age;
++           WITH c AS (SELECT 'cte-${tag}' AS n) SELECT replace(n, 'cte-', '') AS bare FROM c;
++           WITH c AS (SELECT id, name, email FROM users WHERE email = 'cte-${tag}')
++             REPLACE INTO users (id, name, email, age) SELECT id, name, email, 3 FROM c;
++           WITH c AS (SELECT 'cte-${tag}' AS n) UPDATE users SET age = 4 WHERE email IN (SELECT n FROM c);
++           WITH c AS (SELECT 'cte-${tag}' AS n) DELETE FROM users WHERE email IN (SELECT n FROM c)`,
++          {}
++        );
++        expect(cte.resultSets.map((set) => set.rowCount)).toEqual([1, 1, 1, 1, 1, 1]);
++        expect(cte.resultSets.map((set) => set.rows.length)).toEqual([0, 1, 1, 0, 0, 0]);
++        expect(cte.resultSets[2].rows[0].bare).toBe(tag);
+       };
+ 
+       it("should return the rows of INSERT / UPDATE / DELETE ... RETURNING, single and batched", async () => {
+diff --git a/src/connectors/sqlite/index.ts b/src/connectors/sqlite/index.ts
+index e5bcfb6a8618c8843dd90a38a92bdaabd77acb37..009a429b53ed706ad7f1d53a37e2ea24562787b0 100644
+--- a/src/connectors/sqlite/index.ts
++++ b/src/connectors/sqlite/index.ts
+@@ -524,25 +524,31 @@ export class SQLiteConnector implements Connector {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+     return (
+       stripped.startsWith("select") ||
+-      stripped.startsWith("with") ||
++      (stripped.startsWith("with") && !this.isDMLStatement(statement)) ||
+       stripped.startsWith("explain") ||
+       stripped.startsWith("analyze") ||
+       stripped.startsWith("pragma") ||
+-      (/^(?:insert|update|delete|replace)\b/.test(stripped) && /\breturning\b/.test(stripped))
++      (this.isDMLStatement(statement) && /\breturning\b/.test(stripped))
+     );
+   }
+ 
+   /**
+    * Check if a stripped SQL statement is a Data Manipulation Language (DML)
+-   * statement (INSERT, UPDATE, DELETE, REPLACE) without RETURNING.
++   * statement (INSERT, UPDATE, DELETE, REPLACE), optionally led by a CTE.
+    * DDL (CREATE, DROP, ALTER) and other statements are not DML.
+    *
++   * SQLite allows only SELECTs inside a CTE, and INSERT/UPDATE/DELETE are
++   * reserved words, so one anywhere after WITH is the statement's own verb.
++   * REPLACE is also a function and a legal identifier, so it needs its INTO.
++   *
+    * This is needed because SQLite's `sqlite3_changes()` is connection-level
+    * and retains the stale count from previous DML operations across DDL calls.
+    */
+   private isDMLStatement(statement: string): boolean {
+     const stripped = stripCommentsAndStrings(statement, "sqlite").toLowerCase().trim();
+-    return /^(?:insert|update|delete|replace)\b/.test(stripped);
++    return /^(?:insert|update|delete|replace|with\b.*\b(?:insert|update|delete|replace\s+into))\b/s.test(
++      stripped
++    );
+   }
+ 
+   async executeSQL(sql: string, options: ExecuteOptions, parameters?: any[]): Promise<SQLResult> {

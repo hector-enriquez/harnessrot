@@ -1,0 +1,72 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..b89fc48ee06b15d8f21c7b3b8c6485b83cf73187 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -371,13 +371,11 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
++		// luxon resolves wall-clock fields from a guessed offset, and mistakes a valid
++		// time near a jump for a skipped one if the guess is neither offset around it.
++		// `set` guesses the current offset, so the second pass starts from a nearby one
++		const fields = date.toObject();
++		date = start.set(fields).set(fields);
+ 		// january falls inside daylight saving time in the southern hemisphere,
+ 		// so the offset outside daylight saving time is the smaller of the
+ 		// january and july offsets
+diff --git a/tests/zz_sweep.test.ts b/tests/zz_sweep.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3d906bdbf4ac70a0182a790fda271e9734e3c845
+--- /dev/null
++++ b/tests/zz_sweep.test.ts
+@@ -0,0 +1,43 @@
++import { DateTime } from 'luxon';
++import { CronTime } from '../src';
++it('sweep', () => {
++	const bad: string[] = [];
++	let n = 0;
++	for (const zone of [
++		'America/Scoresbysund',
++		'America/New_York',
++		'Europe/Berlin',
++		'Australia/Lord_Howe',
++		'America/Santiago',
++		'Antarctica/Troll'
++	])
++		for (const year of [2017, 2018, 2023, 2024, 2025]) {
++			let prev = DateTime.fromObject({ year }, { zone });
++			for (let h = 1; h < 8760; h++) {
++				const t = prev.plus({ hours: 1 });
++				if (t.offset !== prev.offset) {
++					for (const expr of [
++						'59 23 * * *',
++						'30 0 * * *',
++						'0 0 * * *',
++						'30 1 * * *',
++						'15 2 * * *',
++						'*/10 * * * *',
++						'59 23 28 10 *'
++					])
++						for (const back of [
++							5000, 24, 5, 2, 1.5, 1, 0.5, 0, -0.4, -1, -1.2
++						]) {
++							const s = t.minus({ minutes: back * 60 });
++							const t0 = Date.now();
++							const r = new CronTime(expr, zone).getNextDateFrom(s, zone);
++							n++;
++							if (r <= s || Date.now() - t0 > 500)
++								bad.push(`${zone} ${expr} ${s.toISO()} -> ${r.toISO()}`);
++						}
++				}
++				prev = t;
++			}
++		}
++	console.log(n, bad.length, bad.slice(0, 40).join('\n'));
++}, 600000);

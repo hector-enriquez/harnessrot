@@ -1,0 +1,117 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..8e94ae38bafe041b002bc1b523cc69d309bbf495 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -1835,6 +1835,34 @@ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts
+ });
+ 
+ describe('OpenAPIValidator', () => {
++  describe('.compileSchema', () => {
++    // dereferencing a $ref with a sibling description yields shallow copies sharing their nested objects
++    test('compiles shallow copies of the same schema', () => {
++      const shared: any = {
++        type: 'object',
++        additionalProperties: false,
++        required: ['a/b'],
++        properties: { 'a/b': { type: 'object', properties: { id: { type: 'string' } } }, kind: { enum: [{ x: 1 }] } },
++      };
++      shared.properties.child = { description: 'Recursive.', ...shared };
++      const validate = OpenAPIValidator.compileSchema(new Ajv(), {
++        type: 'object',
++        properties: {
++          active: { description: 'Active style.', ...shared },
++          default: { description: 'Default style.', ...shared },
++        },
++      });
++
++      const valid = { 'a/b': { id: 'x' }, kind: { x: 1 } };
++      expect(validate({ active: valid, default: { ...valid, child: valid } })).toBe(true);
++      expect(validate({ default: { 'a/b': { id: 1 } } })).toBe(false);
++      expect(validate({ default: { ...valid, kind: 1 } })).toBe(false);
++      expect(validate({ default: {} })).toBe(false);
++      expect(validate({ default: { ...valid, $ref: 'x' } })).toBe(false);
++      expect(validate({ default: { ...valid, child: { ...valid, child: {} } } })).toBe(false);
++    });
++  });
++
+   describe('customizeAjv', () => {
+     describe('using custom formats', () => {
+       const paths: OpenAPIV3_1.PathsObject = {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..982d0c23e24a08b1d3f38ad65226f0ea3a7dc621 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -523,11 +523,14 @@ export class OpenAPIValidator<D extends Document = Document> {
+    */
+   private static decycle(object: any): any {
+     const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
++    // A $ref is only valid in place of a schema, not in place of these maps of schemas, literal values or arrays.
++    const schemaMaps = ['properties', 'patternProperties', 'dependentSchemas', 'dependencies', '$defs', 'definitions'];
++    const literals = ['default', 'enum', 'const', 'discriminator'];
++    return (function derez(value, path, isSchemaMap = false) {
+       // The derez function recurses through the object, producing the deep copy.
+ 
+       let oldPath; // The path of an earlier occurance of value
+-      let nu: any; // The new object or array
++      let nu: any; // The new object
+ 
+       // typeof null === "object", so go on if this value is really an object but not
+       // one of the weird builtin objects.
+@@ -541,33 +544,36 @@ export class OpenAPIValidator<D extends Document = Document> {
+         !(value instanceof RegExp) &&
+         !(value instanceof String)
+       ) {
+-        // If the value is an object or array, look to see if we have already
+-        // encountered it. If so, return a {"$ref":PATH} object. This uses an
+-        // ES6 WeakMap.
++        // If it is an array, replicate the array.
+ 
+-        oldPath = objects.get(value);
+-        if (oldPath !== undefined) {
+-          return { $ref: oldPath };
++        if (Array.isArray(value)) {
++          return value.map((element, i) => derez(element, path + '/' + i));
+         }
+ 
+-        // Otherwise, accumulate the unique value and its path.
++        // If the value is a schema, look to see if we have already
++        // encountered it. If so, return a {"$ref":PATH} object. This uses an
++        // ES6 WeakMap.
+ 
+-        objects.set(value, path);
++        if (!isSchemaMap) {
++          oldPath = objects.get(value);
++          if (oldPath !== undefined) {
++            return { $ref: oldPath };
++          }
+ 
+-        // If it is an array, replicate the array.
++          // Otherwise, accumulate the unique value and its path.
+ 
+-        if (Array.isArray(value)) {
+-          nu = [];
+-          value.forEach((element, i) => {
+-            nu[i] = derez(element, path + '/' + i);
+-          });
+-        } else {
+-          // If it is an object, replicate the object.
+-          nu = {};
+-          Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
+-          });
++          objects.set(value, path);
+         }
++
++        // Replicate the object.
++        nu = {};
++        Object.keys(value).forEach((name) => {
++          const pointer = encodeURIComponent(name.replace(/~/g, '~0').replace(/\//g, '~1'));
++          nu[name] =
++            !isSchemaMap && literals.includes(name)
++              ? value[name]
++              : derez(value[name], path + '/' + pointer, !isSchemaMap && schemaMaps.includes(name));
++        });
+         return nu;
+       }
+       return value;

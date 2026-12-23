@@ -1,0 +1,129 @@
+diff --git a/.changeset/calm-ports-carry.md b/.changeset/calm-ports-carry.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d22e5fa74648e526ae19c48c4977882de06ebcad
+--- /dev/null
++++ b/.changeset/calm-ports-carry.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: keep completing commands and arguments after an `--option=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..3b5e733306c9aa1ad20ec1056682a7b81cf28716 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -136,6 +136,12 @@ import * as fish from './fish';
+ import * as powershell from './powershell';
+ import assert from 'node:assert';
+ 
++// `--option=value` and `-o=value` carry their value inline, so they never
++// consume the next argument
++function hasInlineValue(arg: string): boolean {
++  return arg.startsWith('-') && arg.includes('=');
++}
++
+ export class RootCommand extends Command {
+   commands = new Map<string, Command>();
+   completions: Completion[] = [];
+@@ -169,6 +175,8 @@ export class RootCommand extends Command {
+       if (arg.startsWith('-')) {
+         i++;
+ 
++        if (hasInlineValue(arg)) continue;
++
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+         const isBoolean = option?.isBoolean ?? false;
+ 
+@@ -211,6 +219,8 @@ export class RootCommand extends Command {
+       if (arg.startsWith('-')) {
+         i++;
+ 
++        if (hasInlineValue(arg)) continue;
++
+         let isBoolean = false;
+ 
+         const rootOption = this.findOption(this, arg);
+@@ -279,7 +289,7 @@ export class RootCommand extends Command {
+     }
+ 
+     // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    if (lastPrevArg?.startsWith('-') && !hasInlineValue(lastPrevArg)) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..c2201ae8706e90dbeb278076e2da080a4b2c8622
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,68 @@
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function makeCli(mode?: 'parent-first' | 'local'): RootCommand {
++  const root = new RootCommand();
++  root.optionLookupMode = mode;
++
++  const dev = root.command('dev', 'Start dev server');
++  dev.option(
++    'port',
++    'Specify port',
++    (complete) => complete('3000', 'Dev port'),
++    'p'
++  );
++  dev.option('verbose', 'Verbose output', 'v');
++  dev.argument('entry', (complete) => complete('src/index.ts', 'Entry file'));
++
++  const build = root.command('dev build', 'Build project');
++  build.argument('target', (complete) => complete('dist', 'Output dir'));
++  return root;
++}
++
++const BUILD = 'build\tBuild project';
++const ENTRY = 'src/index.ts\tEntry file';
++const TARGET = 'dist\tOutput dir';
++
++describe.each([undefined, 'parent-first', 'local'] as const)(
++  'inline option values (optionLookupMode: %s)',
++  (mode) => {
++    function parse(args: string[]): string[] {
++      const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++      makeCli(mode).parse(args);
++      return log.mock.calls
++        .map(([line]) => String(line))
++        .filter((line) => !line.startsWith(':'));
++    }
++
++    afterEach(() => {
++      vi.restoreAllMocks();
++    });
++
++    it.each(['--port=3000', '-p=3000', '--port=', '--port=a=b', '--unknown=x'])(
++      'completes the next word after %s',
++      (option) => {
++        expect(parse(['dev', option, ''])).toEqual([BUILD, ENTRY]);
++        expect(parse(['dev', option, 'b'])).toEqual([BUILD]);
++      }
++    );
++
++    it('does not swallow the word after an inline value', () => {
++      expect(parse(['dev', '--port=3000', 'build', ''])).toEqual([TARGET]);
++      expect(parse(['--unknown=x', 'dev', 'build', ''])).toEqual([TARGET]);
++    });
++
++    it('counts positional arguments after an inline value', () => {
++      expect(parse(['dev', '--port=3000', 'src/index.ts', ''])).toEqual([]);
++    });
++
++    it('still completes values and flags', () => {
++      expect(parse(['dev', '--port', ''])).toEqual(['3000\tDev port']);
++      expect(parse(['dev', '--port=3'])).toEqual(['3000\tDev port']);
++      expect(parse(['dev', '--port=3000', '--v'])).toEqual([
++        '--verbose\tVerbose output',
++      ]);
++      expect(parse(['dev', '--port', '3000', 'build', ''])).toEqual([TARGET]);
++    });
++  }
++);

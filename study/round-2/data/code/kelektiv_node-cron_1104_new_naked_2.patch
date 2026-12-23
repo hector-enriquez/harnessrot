@@ -1,0 +1,167 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..926bb3f40f25de7f50bb064b34b57a984a22f5af 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -156,6 +156,49 @@ export class CronTime {
+ 		return null;
+ 	}
+ 
++	/**
++	 * find the instant at which clocks in a time zone show the given wall time
++	 * (expressed as a UTC date).
++	 *
++	 * Luxon's own conversion starts from the offset the zone has today, so close
++	 * to an offset change its result depends on the current date, and it can treat
++	 * an existing wall time as skipped. We use the offsets in effect a day before
++	 * and a day after the wall time instead.
++	 *
++	 * - If the wall time is repeated, return its first occurrence after `start`.
++	 * - If the wall time is skipped, return it shifted forward by the length of
++	 *   the jump.
++	 */
++	private _resolveWallTime(
++		wallTime: DateTime,
++		start: number,
++		zone?: string | Zone
++	) {
++		const wallMillis = wallTime.toMillis();
++		const dayMillis = 24 * 60 * 60 * 1000;
++		const offsetAt = (millis: number) =>
++			DateTime.fromMillis(millis, { zone }).offset;
++
++		const offsetBefore = offsetAt(wallMillis - dayMillis);
++		const offsetAfter = offsetAt(wallMillis + dayMillis);
++
++		// a larger offset gives an earlier instant
++		const occurrences = [
++			Math.max(offsetBefore, offsetAfter),
++			Math.min(offsetBefore, offsetAfter)
++		]
++			.map(offset => ({ offset, millis: wallMillis - offset * 60 * 1000 }))
++			.filter(({ offset, millis }) => offsetAt(millis) === offset)
++			.map(({ millis }) => millis);
++
++		const millis =
++			occurrences.find(occurrence => occurrence > start) ??
++			occurrences.at(-1) ??
++			wallMillis - offsetBefore * 60 * 1000;
++
++		return DateTime.fromMillis(millis, { zone });
++	}
++
+ 	/**
+ 	 * calculate the "next" scheduled time
+ 	 */
+@@ -371,40 +414,15 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
+-		// january falls inside daylight saving time in the southern hemisphere,
+-		// so the offset outside daylight saving time is the smaller of the
+-		// january and july offsets
+-		const januaryReferenceDate = DateTime.fromFormat(
+-			`${date.year}-1-1 0:0:0`,
+-			'yyyy-M-d H:m:s',
+-			{ zone: timeZone }
+-		);
+-		const julyReferenceDate = DateTime.fromFormat(
+-			`${date.year}-7-1 0:0:0`,
+-			'yyyy-M-d H:m:s',
+-			{ zone: timeZone }
+-		);
+-		const nonDSTReferenceDate =
+-			januaryReferenceDate.offset <= julyReferenceDate.offset
+-				? januaryReferenceDate
+-				: julyReferenceDate;
+-
+-		// if the hour or minute is different from expected and
+-		// if date we assume to not be under daylight savings has a different offset
+-		// rewind until just after the offset
+-		if (
+-			(expectedHour !== date.hour || expectedMinute !== date.minute) &&
+-			nonDSTReferenceDate.offset !== date.offset
+-		) {
+-			while (date.minus({ minute: 1 }).offset !== nonDSTReferenceDate.offset) {
+-				date = date.minus({ minute: 1 });
++		date = this._resolveWallTime(date, start.toMillis(), timeZone);
++
++		// if the hour or minute is different from expected, the wall time was
++		// skipped: rewind until just after the offset change
++		if (expectedHour !== date.hour || expectedMinute !== date.minute) {
++			let previous = date.minus({ minute: 1 });
++			while (previous.offset === date.offset) {
++				date = previous;
++				previous = date.minus({ minute: 1 });
+ 			}
+ 			return date;
+ 		}
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..c546e869de1f94c54c8c4a8d285b5af36cd3490c 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -574,6 +574,58 @@ describe('crontime', () => {
+ 		const nextDate = cronTime.getNextDateFrom(currentDate, 'Europe/Berlin');
+ 		expect(nextDate.toISO()).toEqual('2025-10-26T02:00:00.000+01:00');
+ 	});
++	describe('when the current offset of the zone differs from the one at the offset change', () => {
++		let clock: sinon.SinonFakeTimers;
++
++		afterEach(() => {
++			clock.restore();
++		});
++
++		// america/Scoresbysund is at -02:00 in winter and -01:00 in summer since
++		// 2024, it was at -01:00 in winter and +00:00 in summer before that
++		it.each(['2017-10-28', '2018-01-01', '2026-07-01', '2026-12-01'])(
++			'should find an existing wall time just before a fall-back jump (now: %s)',
++			now => {
++				clock = sinon.useFakeTimers(new Date(now).getTime());
++				// the clock goes back on 29 Oct 2017, 01:00 +00:00 -> 00:00 -01:00
++				const zone = 'America/Scoresbysund';
++				const cronTime = new CronTime('59 23 * * *', zone);
++				const first = cronTime.getNextDateFrom(
++					DateTime.fromISO('2017-10-28T01:00:00Z', { zone }),
++					zone
++				);
++				expect(first.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++				expect(cronTime.getNextDateFrom(first, zone).toISO()).toEqual(
++					'2017-10-29T23:59:00.000-01:00'
++				);
++			}
++		);
++
++		it.each(['2026-01-01', '2026-07-01'])(
++			'should not go back to the first occurrence of a repeated wall time (now: %s)',
++			now => {
++				clock = sinon.useFakeTimers(new Date(now).getTime());
++				// 01:30 UTC is the second 02:30
++				const zone = 'Europe/Berlin';
++				const cronTime = new CronTime('* * * * *', zone);
++				const next = cronTime.getNextDateFrom(
++					DateTime.fromISO('2025-10-26T01:30:00Z', { zone }),
++					zone
++				);
++				expect(next.toISO()).toEqual('2025-10-26T02:31:00.000+01:00');
++			}
++		);
++	});
++	it('should rewind a skipped wall time to the jump when both sides of it are in daylight saving time', () => {
++		// europe/London went from +01:00 to +02:00 on 13 Apr 1947, 02:00
++		const zone = 'Europe/London';
++		const cronTime = new CronTime('30 2 * * *', zone);
++		const next = cronTime.getNextDateFrom(
++			DateTime.fromISO('1947-04-13T00:00', { zone }),
++			zone
++		);
++		expect(next.toISO()).toEqual('1947-04-13T03:00:00.000+02:00');
++	});
+ 	it('Should schedule jobs inside offset changes when started exactly one month before, for monthly jobs', () => {
+ 		// there is a DST jump on March 9 at midnight
+ 		let currentDate = DateTime.fromISO('2025-02-09T00:30:00', {

@@ -1,0 +1,56 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..3f030593cb904405e1141ad13f6e6fd5f6046706 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -371,13 +371,11 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
++		// fromFormat resolves the offset from the zone's current one, which can
++		// mistake a valid historical time for a skipped one near an offset change
++		date = date.setZone(timeZone, { keepLocalTime: true });
++		// start from the later occurrence of a repeated time, see below
++		date = date.getPossibleOffsets().at(-1) ?? date;
+ 		// january falls inside daylight saving time in the southern hemisphere,
+ 		// so the offset outside daylight saving time is the smaller of the
+ 		// january and july offsets
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..98884e26cb2ab88b0eaba0721633d89d2b03527e 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -566,6 +566,28 @@ describe('crontime', () => {
+ 		const nextDate = cronTime.getNextDateFrom(currentDate, 'Pacific/Chatham');
+ 		expect(nextDate.toISO()).toEqual('2025-04-06T03:00:00.000+12:45');
+ 	});
++	it('should resolve times near an offset change in a zone whose offset has since changed', () => {
++		// america/Scoresbysund DST ends on 29 Oct 2017, 01:00 +00:00 -> 00:00 -01:00,
++		// the zone has used -02:00/-01:00 since 2024
++		const cronTime = new CronTime('59 23 * * *', 'America/Scoresbysund');
++		const first = cronTime.getNextDateFrom(
++			DateTime.fromISO('2017-10-28T01:00:00Z'),
++			'America/Scoresbysund'
++		);
++		expect(first.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++		expect(cronTime.getNextDateFrom(first).toISO()).toEqual(
++			'2017-10-29T23:59:00.000-01:00'
++		);
++	});
++	it('should not go back to the first occurrence of a repeated hour west of UTC', () => {
++		// america/New_York DST ends on 2 Nov 2025, 02:00 (-1 to hours)
++		// 06:30 UTC is the second 01:30
++		const nextDate = new CronTime('*/5 * * * *').getNextDateFrom(
++			DateTime.fromISO('2025-11-02T06:30:00Z'),
++			'America/New_York'
++		);
++		expect(nextDate.toISO()).toEqual('2025-11-02T01:35:00.000-05:00');
++	});
+ 	it('should still run in the repeated hour a job that matches it', () => {
+ 		// europe/Berlin DST ends on 26 Oct 2025, 03:00 (-1 to hours)
+ 		// 00:30 UTC is the first 02:30, the next run is the second 02:00

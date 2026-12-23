@@ -1,0 +1,117 @@
+diff --git a/.changeset/plain-words-follow.md b/.changeset/plain-words-follow.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..82a351466f2d5395e9bf858bce474e3db21cbe36
+--- /dev/null
++++ b/.changeset/plain-words-follow.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: complete subcommands and arguments after an `--option=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..35302377e87b61536576fd9b7ab0432dec264116 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -172,8 +172,13 @@ export class RootCommand extends Command {
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+         const isBoolean = option?.isBoolean ?? false;
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if it is this option's value (not boolean, no inline =value)
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -227,8 +232,13 @@ export class RootCommand extends Command {
+           }
+         }
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if it is this option's value (not boolean, no inline =value)
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -278,8 +288,8 @@ export class RootCommand extends Command {
+       return true;
+     }
+ 
+-    // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    // previous argument was an option without an inline =value, check if it expects a value
++    if (lastPrevArg?.startsWith('-') && !lastPrevArg.includes('=')) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..78e8257fa3b89b2686b37f107b43dd7abade8f7b
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,53 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function parse(
++  args: string[],
++  optionLookupMode: RootCommand['optionLookupMode']
++): string[] {
++  const root = new RootCommand();
++  root.optionLookupMode = optionLookupMode;
++  root
++    .command('dev', 'Start dev server')
++    .option('port', 'Port', (complete) => complete('3000', 'Dev port'), 'p')
++    .argument('entry', (complete) => complete('src/index.ts', 'Entry file'));
++  root
++    .command('dev build', 'Build project')
++    .argument('target', (complete) => complete('dist', 'Output dir'));
++
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  root.parse(args);
++  return log.mock.calls.map(([line]) => String(line));
++}
++
++// stripOptions/matchCommand take a different path when optionLookupMode is set
++describe.each([undefined, 'parent-first'] as const)(
++  'words after an inline option value (optionLookupMode: %s)',
++  (mode) => {
++    afterEach(() => {
++      vi.restoreAllMocks();
++    });
++
++    const build = 'build\tBuild project';
++    const entry = 'src/index.ts\tEntry file';
++
++    it.each([
++      [
++        ['dev', '--port=3000', ''],
++        [build, entry],
++      ],
++      [
++        ['dev', '-p=3000', ''],
++        [build, entry],
++      ],
++      [
++        ['dev', '--port=', ''],
++        [build, entry],
++      ],
++      [['dev', '--port=3000', 'b'], [build]],
++      [['dev', '--port=3000', 'build', ''], ['dist\tOutput dir']],
++    ])('completes %j', (args, expected) => {
++      expect(parse(args, mode)).toEqual([...expected, ':4']);
++    });
++  }
++);

@@ -1,0 +1,133 @@
+diff --git a/.changeset/calm-values-follow.md b/.changeset/calm-values-follow.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..13590422455dc70012974f9add0bfc0ace1a7eab
+--- /dev/null
++++ b/.changeset/calm-values-follow.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: keep completing commands and arguments after an `--option=value` or `-o=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..25c9f6b0c82885c75af226b5d0f3076ac93eb515 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -136,6 +136,11 @@ import * as fish from './fish';
+ import * as powershell from './powershell';
+ import assert from 'node:assert';
+ 
++// `--option=value` and `-o=value` carry their value, so the next argument is not consumed
++function hasInlineValue(arg: string): boolean {
++  return arg.startsWith('-') && arg.includes('=');
++}
++
+ export class RootCommand extends Command {
+   commands = new Map<string, Command>();
+   completions: Completion[] = [];
+@@ -166,7 +171,9 @@ export class RootCommand extends Command {
+     while (i < args.length) {
+       const arg = args[i];
+ 
+-      if (arg.startsWith('-')) {
++      if (hasInlineValue(arg)) {
++        i++;
++      } else if (arg.startsWith('-')) {
+         i++;
+ 
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+@@ -208,7 +215,9 @@ export class RootCommand extends Command {
+     while (i < args.length) {
+       const arg = args[i];
+ 
+-      if (arg.startsWith('-')) {
++      if (hasInlineValue(arg)) {
++        i++;
++      } else if (arg.startsWith('-')) {
+         i++;
+ 
+         let isBoolean = false;
+@@ -279,7 +288,7 @@ export class RootCommand extends Command {
+     }
+ 
+     // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    if (lastPrevArg?.startsWith('-') && !hasInlineValue(lastPrevArg)) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..862d4e9d54c25556e203247020b4a10243eae6ef
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,69 @@
++import { describe, it, expect, vi } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function parse(root: RootCommand, args: string[]): string[] {
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  try {
++    root.parse(args);
++    return log.mock.calls
++      .map(([line]) => String(line))
++      .filter((line) => !line.startsWith(':'));
++  } finally {
++    log.mockRestore();
++  }
++}
++
++describe.each([undefined, 'parent-first', 'local'] as const)(
++  'inline option values (optionLookupMode: %s)',
++  (optionLookupMode) => {
++    function makeCli() {
++      const root = new RootCommand();
++      root.optionLookupMode = optionLookupMode;
++
++      const dev = root.command('dev', 'Start dev server');
++      dev.option(
++        'port',
++        'Specify port',
++        (complete) => complete('3000', 'Dev port'),
++        'p'
++      );
++      dev.option('verbose', 'Verbose output', 'v');
++      dev.argument('entry', (complete) =>
++        complete('src/index.ts', 'Entry file')
++      );
++      dev.argument('mode', (complete) => complete('fast', 'Mode'));
++
++      const build = root.command('dev build', 'Build project');
++      build.argument('target', (complete) => complete('dist', 'Output dir'));
++      return root;
++    }
++
++    it.each([
++      [['--port', '3000']],
++      [['--port=3000']],
++      [['-p=3000']],
++      [['--port=']],
++      [['--port=a=b']],
++      [['--unknown=1']],
++      [['--verbose=true']],
++    ])('completes the words after %j', (option) => {
++      expect(parse(makeCli(), ['dev', ...option, ''])).toEqual([
++        'build\tBuild project',
++        'src/index.ts\tEntry file',
++      ]);
++      expect(parse(makeCli(), ['dev', ...option, 'b'])).toEqual([
++        'build\tBuild project',
++      ]);
++      expect(parse(makeCli(), ['dev', ...option, 'build', ''])).toEqual([
++        'dist\tOutput dir',
++      ]);
++      expect(parse(makeCli(), ['dev', ...option, 'main.ts', ''])).toEqual([
++        'fast\tMode',
++      ]);
++    });
++
++    it('still completes the inline value itself', () => {
++      expect(parse(makeCli(), ['dev', '--port=3'])).toEqual(['3000\tDev port']);
++    });
++  }
++);

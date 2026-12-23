@@ -1,0 +1,142 @@
+diff --git a/src/runtime/internal/api.ts b/src/runtime/internal/api.ts
+index 369e88174b43de4f389e9a4530f999522c2b1859..cdb8352af90ad79e42da720ce307a1a0e74f0751 100644
+--- a/src/runtime/internal/api.ts
++++ b/src/runtime/internal/api.ts
+@@ -31,9 +31,28 @@ export const eventFetch: ContentFetch = <T>(event: ContentEvent | undefined, url
+   return ($eventFetch ? $eventFetch(url, fetchOptions) : $fetch(url, fetchOptions)) as Promise<T>
+ }
+ 
+-function getRequestHeaders(event: ContentEvent): Record<string, string | undefined> {
+-  const headers = getWebRequestHeaders(event) || (event as H3Event).headers
+-  return Object.fromEntries(headers.entries())
++/** Headers of the incoming request that the internal request must not inherit */
++const excludedHeaders = [
++  'accept-encoding', // prevent unsupported encoding issue (https://github.com/nuxt/content/pull/3701)
++  // The internal request has its own body, so never inherit the incoming request's body framing headers
++  'content-length',
++  'transfer-encoding',
++  'content-encoding',
++  'expect',
++]
++
++function getInheritedHeaders(event: ContentEvent): Record<string, string | undefined> {
++  const webHeaders = getWebRequestHeaders(event)
++  if (webHeaders) {
++    // Leave the excluded headers out, `$fetch` would send `undefined` as the string "undefined"
++    return Object.fromEntries([...webHeaders.entries()].filter(([name]) => !excludedHeaders.includes(name)))
++  }
++
++  // On Nitro 2, `event.$fetch` merges the incoming headers in again, only explicit `undefined` values override them
++  return {
++    ...Object.fromEntries((event as H3Event).headers.entries()),
++    ...Object.fromEntries(excludedHeaders.map(name => [name, undefined])),
++  }
+ }
+ 
+ async function fetchContent<T>(
+@@ -43,18 +62,11 @@ async function fetchContent<T>(
+   options: Omit<ContentFetchOptions, 'query'>,
+   fetch: ContentFetch,
+ ): Promise<T> {
+-  const headers = event ? getRequestHeaders(event) : {}
+-  headers['accept-encoding'] = undefined // prevent unsupported enconding issue (https://github.com/nuxt/content/pull/3701)
+-  // The internal request has its own body, so never inherit the incoming request's body framing headers
+-  for (const name of ['content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
+-    headers[name] = undefined
+-  }
+-
+   const url = `/__nuxt_content/${collection}/${path}`
+   return fetch<T>(event, url, {
+     ...options,
+     headers: {
+-      ...headers,
++      ...(event ? getInheritedHeaders(event) : {}),
+       ...options.headers,
+     },
+     query: { v: checksums[String(collection)], t: import.meta.dev ? Date.now() : undefined },
+diff --git a/test/unit/fetchContent.test.ts b/test/unit/fetchContent.test.ts
+index be5f06741f59d5049a83443249235b167991fcc2..c88a55bbda26fc59ea34900ea6e58d12012cfa28 100644
+--- a/test/unit/fetchContent.test.ts
++++ b/test/unit/fetchContent.test.ts
+@@ -1,9 +1,11 @@
+-import { describe, it, expect, vi, beforeEach } from 'vitest'
++import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
++import { registerEndpoint } from '@nuxt/test-utils/runtime'
+ import type { H3Event } from 'h3'
+ import { fetchDatabase, fetchQuery } from '../../src/runtime/internal/api'
+ import type { RequestEvent } from '../../src/runtime/internal/event'
+ 
+ const requestHeaders = {
++  'accept-encoding': 'gzip, br',
+   'content-length': '700000',
+   'transfer-encoding': 'chunked',
+   'content-encoding': 'gzip',
+@@ -21,6 +23,7 @@ describe('fetchContent', () => {
+   })
+ 
+   const expectForwardedHeaders = (headers: Record<string, string | undefined>) => {
++    expect(headers['accept-encoding']).toBeUndefined()
+     expect(headers['content-length']).toBeUndefined()
+     expect(headers['transfer-encoding']).toBeUndefined()
+     expect(headers['content-encoding']).toBeUndefined()
+@@ -60,4 +63,60 @@ describe('fetchContent', () => {
+     expectForwardedHeaders(options.headers)
+     expect(options.headers['content-type']).toBe('text/plain')
+   })
++
++  it('overrides the incoming headers that `event.$fetch` merges in again on Nitro 2', async () => {
++    await fetchDatabase(event, 'test')
++
++    expectForwardedHeaders({ ...requestHeaders, ...$fetch.mock.calls[0]![1].headers })
++  })
++
++  describe('through the global `$fetch`', () => {
++    // The headers as the endpoint receives them, `$fetch` turns `undefined` values into the string "undefined"
++    let received: Record<string, string | undefined> | undefined
++    const unregister: (() => void)[] = []
++
++    beforeEach(() => {
++      received = undefined
++      const handler = (event: H3Event) => {
++        received = Object.fromEntries(event.headers.entries())
++        return []
++      }
++      unregister.push(
++        registerEndpoint('/__nuxt_content/test/sql_dump.txt', handler),
++        registerEndpoint('/__nuxt_content/test/query', { method: 'POST', handler }),
++      )
++    })
++
++    afterEach(() => {
++      unregister.splice(0).forEach(fn => fn())
++    })
++
++    const expectNoExcludedHeaders = () => {
++      expect(received).toBeDefined()
++      for (const name of ['accept-encoding', 'content-length', 'transfer-encoding', 'content-encoding', 'expect']) {
++        expect(received).not.toHaveProperty(name)
++      }
++    }
++
++    it('does not send `undefined` headers to the dump endpoint without an event', async () => {
++      await fetchDatabase(undefined, 'test')
++
++      expectNoExcludedHeaders()
++      expect(received!['content-type']).toBe('text/plain')
++    })
++
++    it('does not send `undefined` headers to the query endpoint without an event', async () => {
++      await fetchQuery(undefined, 'test', 'SELECT 1')
++
++      expectNoExcludedHeaders()
++      expect(received!['content-type']).toBe('application/json')
++    })
++
++    it('does not send `undefined` headers for a web standard request event', async () => {
++      await fetchDatabase({ req: { headers: new Headers(requestHeaders) } } as unknown as RequestEvent, 'test')
++
++      expectNoExcludedHeaders()
++      expect(received!.authorization).toBe('Bearer token')
++    })
++  })
+ })

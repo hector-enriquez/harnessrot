@@ -1,0 +1,86 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..00c57da7b4508b37ce3f89da90fcba6731c99921 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -221,3 +221,25 @@ describe('作答横线', () => {
+         expect(lines[1]).not.toContain('writing-line');
+     });
+ });
++
++describe('题干填空下划线', () => {
++    it.each([
++        '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。',
++        '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。',
++        '甲（___）乙（______）丙（___）',
++    ])('全部保留且不加粗：%s', (content) => {
++        const html = renderToStaticMarkup(<MarkdownRenderer content={content} />);
++        expect(html).toContain(`>${content}</p>`);
++    });
++
++    it('不影响下划线加粗、斜体、代码和链接', () => {
++        const html = renderToStaticMarkup(
++            <MarkdownRenderer content={'__重点__ _斜体_ **答案____** `a____b____c` https://example.com/a____b____c'} />,
++        );
++        expect(html).toContain('<strong class="font-bold">重点</strong>');
++        expect(html).toContain('<em class="italic">斜体</em>');
++        expect(html).toContain('<strong class="font-bold">答案____</strong>');
++        expect(html).toMatch(/<code[^>]*>a____b____c<\/code>/);
++        expect(html).toContain('href="https://example.com/a____b____c"');
++    });
++});
+diff --git a/src/components/markdown-renderer.tsx b/src/components/markdown-renderer.tsx
+index 481515a4b5f97159672526c322ece20c66af3203..ec413eb2c643e6d182f9691ebdb467a10e145330 100644
+--- a/src/components/markdown-renderer.tsx
++++ b/src/components/markdown-renderer.tsx
+@@ -1,16 +1,41 @@
+ import React from 'react';
+-import ReactMarkdown from 'react-markdown';
++import ReactMarkdown, { type Options } from 'react-markdown';
+ import remarkMath from 'remark-math';
+ import remarkGfm from 'remark-gfm';
+ import rehypeKatex from 'rehype-katex';
+ import 'katex/dist/katex.min.css';
+ import { prepareMarkdownMath } from '@/lib/markdown-math';
+ 
++const UNDERSCORE = 95;
++
+ /** 由下划线组成的分隔线（如 ____）：题目中的作答横线，而非 --- / *** 分隔线 */
+ function isWritingLine(source: string): boolean {
+     return /^_[_ \t]*$/.test(source.trim());
+ }
+ 
++/** 连续 3 个及以上下划线是填空，按普通文字解析，避免不同填空配对成加粗；在解析层处理，代码、链接和作答横线不受影响 */
++const remarkFillBlanks: NonNullable<Options['remarkPlugins']>[number] = function () {
++    const data = this.data();
++    (data.micromarkExtensions ??= []).push({
++        text: {
++            [UNDERSCORE]: {
++                tokenize(effects, ok, nok) {
++                    let size = 0;
++                    return function run(code) {
++                        if (code === UNDERSCORE) {
++                            if (size++ === 0) effects.enter('data');
++                            effects.consume(code);
++                            return run;
++                        }
++                        effects.exit('data');
++                        return size >= 3 ? ok(code) : nok(code);
++                    };
++                },
++            },
++        },
++    });
++};
++
+ interface MarkdownRendererProps {
+     content?: string | null;
+     className?: string;
+@@ -23,7 +48,7 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
+     return (
+         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
+             <ReactMarkdown
+-                remarkPlugins={[remarkMath, remarkGfm]}
++                remarkPlugins={[remarkMath, remarkGfm, remarkFillBlanks]}
+                 rehypePlugins={[rehypeKatex]}
+                 components={{
+                     // 自定义样式

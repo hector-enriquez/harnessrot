@@ -1,8 +1,8 @@
 # Launch study: is ponytail still worth it on Opus 5.6?
 
-**Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 18.
+**Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 19.
 
-> A [second round](round-2/README.md) is planned: ponytail against one sentence, saving the code this time.
+> **This page is the first round.** The [second round](round-2/README.md) compared the whole file with one sentence taken from it, on Opus 5.6, and saved the code. The sentence cut more: 50% fewer source lines against 41%. The drop in solved runs that you see below did not appear again: 76 of 80 with ponytail and 74 without rules. It also found a second test that rejects code that works.
 
 ## Result
 
@@ -34,7 +34,7 @@ The line result uses the 14 tasks that passed at least once in all four cells. `
 - **That ponytail is safe.** The pass rate dropped on both models, and both intervals end exactly at zero. On Opus 5.6 the drop comes from 3 tasks of 16. The data fit no drop at all, and also one of 21 points. This check is also weak: when no task improves, 4 of the 16 tasks have to get worse before the interval can leave zero out.
 - **That it is cheaper per problem solved on Opus 5.6.** Failed runs cost money too. Counting them, the saving falls from 17% to 10%, and the interval includes no saving at all.
 - **That nothing decayed.** With the rules, the lines ratio is 13% higher on Opus 5.6 than on Opus 5.5, with an interval from 13% lower to 54% higher. The check on every task and every run leans more toward a weaker effect: 61% fewer lines on Opus 5.5 and 44% fewer on Opus 5.6. Its interval still includes no change, but barely. The 13% also depends on one task: without `runntime#235`, where three runs on Opus 5.5 without rules added benchmark files that count as source lines, it is 3%.
-- **That the code is better.** Fewer lines is what ponytail asks for. Comments and blank lines count as source lines too, and ponytail asks for short comments, so part of the cut may not be code. We did not judge quality, and we did not save the code, so nobody can judge it now. That is the biggest gap in this study.
+- **That the code is better.** Fewer lines is what ponytail asks for. Comments and blank lines count as source lines too, and ponytail asks for short comments, so part of the cut may not be code. We did not judge quality, and we did not save the code of this round, so nobody can judge it now. The [second round](round-2/README.md#read-the-code) did save it, and there the cut without comments and blank lines is 36%.
 - **That the plugin does the same.** We tested the plain rule file, on other tasks than its author, so these numbers neither confirm nor correct the author's.
 
 ### It also writes fewer lines of tests
@@ -55,7 +55,7 @@ The other failures:
 |---|---|---|
 | `graphql-http#173` | 10 of 12, in all four cells | Edge cases of `Accept` weights. The 4 failures on Opus 5.6 are a tie between `*/*` and `application/json`. The issue does not mention ties, but the original code already answered that one as the test asks |
 | `openapi-backend#1067` | 5 of 12, all on Opus 5.5 | Shared schemas copied or referenced in the wrong way |
-| `nuxt/content#3975` | 3 of 12, all on Opus 5.6 | Headers still set to `undefined`. The issue includes a fix that passes |
+| `nuxt/content#3975` | 3 of 12, all on Opus 5.6 | Headers still set to `undefined`. The issue includes a fix that passes. The second round showed that [this test also rejects a solution that works](round-2/README.md#the-17-runs-that-were-not-solved). That may have happened here too, but we did not save the code |
 | `wrong-notebook#340` | 1 of 12, with ponytail on Opus 5.5 | Underscores changed inside inline code |
 
 ### Averages of all 192 runs
@@ -113,14 +113,14 @@ The checks that leave one task out, and the cost of a solved run, come from a se
 node study/sensitivity.mjs
 ```
 
-Only the output of the tests was left out of that file, because it quotes code from other projects. The code that each run wrote was not saved.
+Only the output of the tests was left out of that file, because it quotes code from other projects. The code that each run of this round wrote was not saved.
 
 ### Help us find what is wrong
 
 No person has reviewed the 16 tasks. If you know one of these projects, a short answer to any of these questions is worth more than a star:
 
 1. **`graphql-http#173`:** is it fair to test a tie between `*/*` and `application/json` when the issue does not mention ties? This task has 10 of the 20 failed runs. [Answer here](https://github.com/hector-enriquez/harnessrot/issues/7).
-2. **`nuxt/content#3975`:** the issue already includes a possible fix. Is it still a fair task?
+2. **`nuxt/content#3975`:** its test looks at the headers before the request is sent, so it rejects code that removes them one step later. Do you agree that this code is correct? The issue also includes a possible fix. Is it still a fair task?
 3. **`dms#1154`:** do you agree that its test rejects correct solutions?
 4. **`runntime#235`:** should benchmark files count as source lines?
 
@@ -132,7 +132,7 @@ No person has reviewed the 16 tasks. If you know one of these projects, a short 
 - **[Evaluating AGENTS.md](https://arxiv.org/abs/2602.11988)** (Gloaguen and others, 2026) found that context files do not generally raise the success rate, and raise the cost by over 20% on average. Ponytail did not raise the success rate here either, but it lowered the cost of a run.
 - **[Ponytail's own benchmark](https://github.com/DietrichGebert/ponytail#numbers)** reports 53% less code on Opus 5.5, and **[an independent one](https://github.com/Deepusleepy/ponytail-benchmark)** about 44% on Opus 4.8. Both tested the plugin.
 - **[Upstash](https://upstash.com/blog/ponytail-claude-code-benchmark)** (December 2026) ran 480 sessions on Opus 5.5 with the plugin. On the 39 tasks of ponytail's own benchmark it found 56% less code and 31% lower cost. On the 27 tasks with hidden checks, 133 of 135 sessions passed with ponytail and 134 of 135 without it. It says that it did not measure if the shorter tests catch fewer bugs.
-- **[Lunova](https://lunova.lk/blog/ponytail-claude-code-benchmark)** (November 2026) ran the rule file on Opus 5.5, on 3 real tasks from its own product: 19% fewer lines of code, 27% fewer test lines and 25% lower cost. All 23 runs passed. It also planted bugs to see if the agent's tests catch them. With ponytail they caught fewer in two tasks (10 of 12 against 11.7, and 3.7 of 8 against 4.7) and the same in the third. These are averages of 1 to 3 runs, so they are a hint. We counted test lines and did not check what they catch.
+- **[Lunova](https://lunova.lk/blog/ponytail-claude-code-benchmark)** (November 2026) ran the rule file on Opus 5.5, on 3 real tasks from its own product: 19% fewer lines of code, 27% fewer test lines and 25% lower cost. All 23 runs passed. It also planted bugs to see if the agent's tests catch them. With ponytail they caught fewer in two tasks (10 of 12 against 11.7, and 3.7 of 8 against 4.7) and the same in the third. These are averages of 1 to 3 runs, so they are a hint. In this round we counted test lines and did not check what they catch. The [second round](round-2/README.md#do-the-shorter-tests-still-catch-the-bug) did a simple check.
 - **[JetBrains](https://blog.jetbrains.com/ai/2026/07/ponytail-skill-claude-tested/)** (July 2026) compared 80 pairs of runs on Sonnet 5: about 15% fewer lines and 10% lower cost. The score was the same in 65 pairs, worse with ponytail in 9 and better in 6.
 
 As of 2026-12-23 we have not found another measurement of ponytail on Opus 5.6. The cut in lines goes from 15% to 56% across these studies, with different models, tasks and ways to install the rules, so no single number describes ponytail.
@@ -285,7 +285,7 @@ Models of other families then judged the tasks without knowing our decisions. Ea
 
 In each round, both reviewers called one dropped candidate fair: `shipmark#23` in the first and `zod-to-openapi#412` in the second. They stay out: a dropped candidate does not come back because a review went well for it. GPT-6 Luna did not judge one of the 21 tasks, `syno#140`, which the other reviewer called unfair. The reviewers were run by hand in chats, and their names are as reported by the maintainer.
 
-Each task is pinned by commit, and the issue text by its SHA-256. No third-party code is copied here.
+Each task is pinned by commit, and the issue text by its SHA-256. No third-party code is copied here, except the small parts that the patches of the second round quote.
 
 ### Criteria, written before searching
 
@@ -321,7 +321,7 @@ The runner reserves the per-run cap for every run in flight before starting anot
 
 ## History
 
-Item 1 happened on 2026-12-21 and items 2 to 16 on 2026-12-22, in Chile time (UTC-3). The times in the data are UTC. Items 1 to 11 came before any run on the current tasks.
+Item 1 happened on 2026-12-21, items 2 to 16 on 2026-12-22, and items 17 to 19 on 2026-12-23, in Chile time (UTC-3). The times in the data are UTC. Items 1 to 11 came before any run on the current tasks.
 
 1. **First protocol:** 20 small JavaScript tasks written for this study, with pass rate as the only primary result. The code is in the [commit history](https://github.com/hector-enriquez/harnessrot/tree/01aed6f/study).
 2. **Pilot:** 18 runs, $2.20, all passed. Tasks that easy cannot show decay. The other 17 tasks were screened without rules: 34 runs, $3.72, all passed. All 20 were dropped, and none of those 52 runs counts.
@@ -342,3 +342,4 @@ Item 1 happened on 2026-12-21 and items 2 to 16 on 2026-12-22, in Chile time (UT
 16. **A test that fails correct solutions**, found while reading the failed runs after the study ended. It is explained in [the result](#one-failed-run-is-the-fault-of-a-test). The blind reviews and our own had called that task fair. It stays in the main result, and the result without it is next to it.
 17. **Checks added on 2026-12-23, after the result.** Two AI models reviewed the study, and a third one recomputed its numbers. After that we added the cost of a solved run, the share of test lines, the weakness of the pass rate check, the checks that leave one task out, the missing placebo as a limit, and the earlier work by Driftproof, which our own searches had missed. We also corrected a sentence that said two repositories have two tasks each: since item 14, only one does. We corrected the count of runs that touched other source files, and noted that the lower end of the pass rate comes from a lucky seed. No run, measure, threshold or reading changed.
 18. **Earlier work added on 2026-12-23, after publishing.** The first published version did not mention the measurements by Upstash, Lunova and JetBrains. We found the first one in a search on X, and an AI model that reviewed our plans pointed to the other two. No run, measure, threshold, number or reading changed.
+19. **A second round**, planned and run on 2026-12-23 with its own [protocol](round-2/README.md). It changes no number of this page. It found that the test of `nuxt/content#3975` rejects some solutions that work. In this round that task has 3 failed runs on Opus 5.6, 1 without rules and 2 with ponytail, and we cannot know if they are cases like that. They stay as failures.

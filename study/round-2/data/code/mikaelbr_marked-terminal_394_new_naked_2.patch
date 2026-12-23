@@ -1,0 +1,195 @@
+diff --git a/README.md b/README.md
+index 34b18723e76f5fa22d54bdbec289822acc91b94c..3634ce648b6d870680577f1f64d85105b9ee299f 100644
+--- a/README.md
++++ b/README.md
+@@ -198,7 +198,8 @@ const defaultOptions = {
+   text: (s) => s,
+ 
+   // Formats the bulletpoints and numbers for lists
+-  list: function (body, ordered, indent) {/* ... */},
++  // (`start` is the number of the first item in ordered lists)
++  list: function (body, ordered, indent, start) {/* ... */},
+ 
+   // Reflow and print-out width
+   width: 80, // only applicable when reflow is true
+diff --git a/src/index.ts b/src/index.ts
+index 004b209443ae16cd6377f6838422d5a668f0306e..6e7b38f67b4533182c701685fa6e4dd5895a663d 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -12,7 +12,13 @@ export { defaultSheet } from './highlight.ts';
+ export type { ImageOptions, ImageProtocol } from './images/index.ts';
+ export type { StyleFn } from './style.ts';
+ 
+-export type ListFn = (body: string, ordered: boolean, indent: string) => string;
++export type ListFn = (
++  body: string,
++  ordered: boolean,
++  indent: string,
++  /** Number of the first item in ordered lists. */
++  start: number
++) => string;
+ export type ImageFn = (
+   href: string,
+   title: string | null | undefined,
+@@ -224,8 +230,9 @@ export function markedTerminal(
+       // Top-level lists aren't indented, their markers set them apart
+       const nested = listMarkerWidth > 0;
+       if (nested) listIndent += tab.length;
++      const start = typeof token.start === 'number' ? token.start : 1;
+       listMarkerWidth = token.ordered
+-        ? numberedPoint(token.items.length).length
++        ? numberedPoint(start + token.items.length - 1).length
+         : BULLET_POINT.length;
+ 
+       let body = '';
+@@ -235,7 +242,7 @@ export function markedTerminal(
+ 
+       listIndent = parentIndent;
+       listMarkerWidth = parentMarkerWidth;
+-      body = o.list(body, token.ordered, tab);
++      body = o.list(body, token.ordered, tab, start);
+       return section(
+         fixNestedLists(nested ? indentLines(tab, body) : body, tab)
+       );
+@@ -288,7 +295,21 @@ export function markedTerminal(
+       // starts, which breaks nested list indentation.
+       const ownTokens = item.tokens.filter((t) => t.type !== 'list');
+       const nestedLists = item.tokens.filter((t) => t.type === 'list');
+-      text += parse.call(this.parser, ownTokens, !!item.loose);
++      let from = 0;
++      ownTokens.forEach((token, i) => {
++        // Tight item text has no trailing newline, so a block following it
++        // has to be moved to its own line
++        const next = ownTokens[i + 1];
++        if (token.type !== 'text' || !next || next.type === 'text') return;
++        text += parse.call(
++          this.parser,
++          ownTokens.slice(from, i + 1),
++          !!item.loose
++        );
++        if (!stripVTControlCharacters(text).endsWith('\n')) text += '\n';
++        from = i + 1;
++      });
++      text += parse.call(this.parser, ownTokens.slice(from), !!item.loose);
+       if (text.includes('\n')) text = text.trim();
+       text = transform(text);
+       // Loose items are reflowed as paragraphs; tight items are bare text
+@@ -635,15 +656,25 @@ function numberedPoint(n: number, max = n): string {
+   return `${`${n}.`.padEnd(`${max}.`.length)} `;
+ }
+ 
+-function numberedLines(lines: string, indent: string): string {
++function numberedLines(lines: string, indent: string, start: number): string {
+   const nonEmpty = lines.split('\n').filter(identity);
+-  const max = nonEmpty.filter(isOwnPoint).length;
+-  return pointLines(nonEmpty, indent, (num) => numberedPoint(num, max));
++  const offset = start - 1;
++  const max = offset + nonEmpty.filter(isOwnPoint).length;
++  return pointLines(nonEmpty, indent, (num) =>
++    numberedPoint(offset + num, max)
++  );
+ }
+ 
+-function list(body: string, ordered: boolean, indent: string): string {
++function list(
++  body: string,
++  ordered: boolean,
++  indent: string,
++  start: number
++): string {
+   body = body.trim();
+-  return ordered ? numberedLines(body, indent) : bulletPointLines(body, indent);
++  return ordered
++    ? numberedLines(body, indent, start)
++    : bulletPointLines(body, indent);
+ }
+ 
+ function section(text: string): string {
+diff --git a/tests/list-blocks.test.ts b/tests/list-blocks.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..84bb5cc469733edea38861182561a22c5c9855b2
+--- /dev/null
++++ b/tests/list-blocks.test.ts
+@@ -0,0 +1,82 @@
++import { afterEach, describe, expect, it, vi } from 'vitest';
++import type { TerminalRendererOptions } from '../src/index.ts';
++import { plainOptions, render, stripTermEsc } from './helpers.ts';
++
++const markup = (str: string, options?: TerminalRendererOptions) =>
++  stripTermEsc(render(str, { ...plainOptions, ...options }));
++
++describe('Blocks in tight list items', () => {
++  afterEach(() => {
++    vi.unstubAllEnvs();
++  });
++
++  it.each([
++    [
++      'code',
++      '1. Install:\n   ```sh\n   npm i x\n   ```\n2. Run it',
++      '1. Install:\n       npm i x\n2. Run it\n\n'
++    ],
++    ['a blockquote', '- a\n  > quote\n- b', '* a\n      quote\n* b\n\n'],
++    ['a heading', '- a\n  # h\n- b', '* a\n  # h\n* b\n\n'],
++    ['html', '- a\n  <div>x</div>\n- b', '* a\n  <div>x</div>\n* b\n\n'],
++    [
++      'a table',
++      '- a\n  | x |\n  |---|\n  | 1 |\n- b',
++      '* a\n  ┌───┐\n  │ x │\n  ├───┤\n  │ 1 │\n  └───┘\n* b\n\n'
++    ],
++    [
++      'code in a task item',
++      '- [x] a\n  ```\n  c\n  ```',
++      '* [X] a\n      c\n\n'
++    ],
++    [
++      'code in a nested list',
++      '- a\n  - b\n    ```\n    c\n    ```\n  - d',
++      '* a\n    * b\n          c\n    * d\n\n'
++    ],
++    [
++      'code after a nested list',
++      '- a\n  - b\n  ```\n  c\n  ```',
++      '* a\n      c\n    * b\n\n'
++    ]
++  ])('should start %s on its own line', (_, md, expected) => {
++    expect(markup(md)).toBe(expected);
++    vi.stubEnv('FORCE_COLOR', '1');
++    expect(stripTermEsc(render(md))).toBe(expected);
++  });
++
++  it('should not add a blank line after text ending in an image', () => {
++    vi.stubEnv('FORCE_COLOR', '1');
++    const md = '- [![i](a.png)](b)\n  > quote';
++    expect(stripTermEsc(render(md, { hyperlinks: true }))).toBe(
++      '* ![i](a.png)\n      quote\n\n'
++    );
++  });
++});
++
++describe('Ordered list start number', () => {
++  it.each([
++    ['3. three\n4. four', '3. three\n4. four\n\n'],
++    ['0. zero\n1. one', '0. zero\n1. one\n\n'],
++    ['9. nine\n10. ten', '9.  nine\n10. ten\n\n'],
++    // Only lists starting with 1 can directly follow text
++    ['3. a\n\n   5. b\n   6. c\n4. d', '3. a\n    5. b\n    6. c\n4. d\n\n']
++  ])('should number %j from its start', (md, expected) => {
++    expect(markup(md)).toBe(expected);
++  });
++
++  it('should reflow within width using the widest number', () => {
++    expect(
++      markup('100. A single ordered line that continues', {
++        reflowText: true,
++        width: 28
++      })
++    ).toBe('100. A single ordered line\n     that continues\n\n');
++  });
++
++  it('should pass the start number to a custom list function', () => {
++    const list = vi.fn(() => '');
++    markup('3. a', { list });
++    expect(list).toHaveBeenCalledWith(expect.any(String), true, '    ', 3);
++  });
++});

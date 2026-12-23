@@ -1,0 +1,61 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..3d55a7edb9b666b5afe0ddebce89e09b1f289f6c 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -371,13 +371,11 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
++		// luxon resolves wall-clock fields from an offset guess, and gets them wrong
++		// if that guess (by default the zone's current offset) isn't in use around
++		// the date. the next day's offset is, and it also selects the later of two
++		// ambiguous times, as expected below
++		date = date.setZone(timeZone).plus({ day: 1 }).set(date.toObject());
+ 		// january falls inside daylight saving time in the southern hemisphere,
+ 		// so the offset outside daylight saving time is the smaller of the
+ 		// january and july offsets
+@@ -403,7 +401,7 @@ export class CronTime {
+ 			(expectedHour !== date.hour || expectedMinute !== date.minute) &&
+ 			nonDSTReferenceDate.offset !== date.offset
+ 		) {
+-			while (date.minus({ minute: 1 }).offset !== nonDSTReferenceDate.offset) {
++			while (date.minus({ minute: 1 }).offset === date.offset) {
+ 				date = date.minus({ minute: 1 });
+ 			}
+ 			return date;
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..b65cd2e4bad144fc540a93e6b53b5de6a71f5d66 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -566,6 +566,24 @@ describe('crontime', () => {
+ 		const nextDate = cronTime.getNextDateFrom(currentDate, 'Pacific/Chatham');
+ 		expect(nextDate.toISO()).toEqual('2025-04-06T03:00:00.000+12:45');
+ 	});
++	it("should not depend on the zone's current offset near a jump back", () => {
++		// america/Scoresbysund was at +00:00/-01:00 in 2017, and is at -02:00 in winter since 2024
++		sinon.useFakeTimers(new Date('2026-01-15T00:00:00.000Z'));
++		const currentDate = new Date('2017-10-28T01:00:00.000Z');
++		const cronTime = new CronTime('59 23 * * *');
++		const nextDate = cronTime.getNextDateFrom(
++			currentDate,
++			'America/Scoresbysund'
++		);
++		expect(nextDate.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++	});
++	it('should rewind only to the jump forward when the standard offset changed that year', () => {
++		// europe/Moscow jumped from +03:00 to +04:00 on 29 Mar 1992, 02:00, but was at +02:00 on 1 Jan
++		const currentDate = new Date('1992-03-28T12:00:00.000Z');
++		const cronTime = new CronTime('30 2 * * *');
++		const nextDate = cronTime.getNextDateFrom(currentDate, 'Europe/Moscow');
++		expect(nextDate.toISO()).toEqual('1992-03-29T03:00:00.000+04:00');
++	});
+ 	it('should still run in the repeated hour a job that matches it', () => {
+ 		// europe/Berlin DST ends on 26 Oct 2025, 03:00 (-1 to hours)
+ 		// 00:30 UTC is the first 02:30, the next run is the second 02:00

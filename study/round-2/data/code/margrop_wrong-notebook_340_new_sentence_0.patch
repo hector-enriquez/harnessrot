@@ -1,0 +1,88 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..341d390870e305fb7a0afb9ccac93934a9ad4ac0 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -221,3 +221,19 @@ describe('作答横线', () => {
+         expect(lines[1]).not.toContain('writing-line');
+     });
+ });
++
++describe('题干填空', () => {
++    it.each([
++        '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。',
++        '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。',
++    ])('保留全部填空且不加粗：%s', (content) => {
++        expect(renderToStaticMarkup(<MarkdownRenderer content={content} />)).toContain(`>${content}</p>`);
++    });
++
++    it('已转义的下划线、代码中的下划线和 __加粗__ 不受影响', () => {
++        const html = renderToStaticMarkup(<MarkdownRenderer content={'\\_\\_\\_甲 `a___b` __重点__'} />);
++        expect(html).toContain('___甲');
++        expect(html).toContain('>a___b</code>');
++        expect(html).toContain('<strong class="font-bold">重点</strong>');
++    });
++});
+diff --git a/src/__tests__/unit/markdown-utils.test.ts b/src/__tests__/unit/markdown-utils.test.ts
+index 87ee90269ab3c0d868e15607c6174d3e0dcf6921..69a487fe4eaa60293e6db5acafed4cbf6978fee9 100644
+--- a/src/__tests__/unit/markdown-utils.test.ts
++++ b/src/__tests__/unit/markdown-utils.test.ts
+@@ -39,4 +39,9 @@ describe('cleanMarkdown', () => {
+     it('转义的下划线还原为下划线', () => {
+         expect(cleanMarkdown('填空：\\_\\_\\_')).toBe('填空：___');
+     });
++
++    it('多处填空的下划线不被当作加粗标记去掉', () => {
++        const text = '特征有____、____和____。';
++        expect(cleanMarkdown(text)).toBe(text);
++    });
+ });
+diff --git a/src/lib/markdown-math.ts b/src/lib/markdown-math.ts
+index c4c93c807701c72d1d5542813ce14eb04c74b0b1..5092526388a3b21832b26d807597ca5591e57adf 100644
+--- a/src/lib/markdown-math.ts
++++ b/src/lib/markdown-math.ts
+@@ -95,6 +95,15 @@ function normalizeMathSegment(segment: string): string {
+     return math;
+ }
+ 
++/**
++ * 转义填空用的连续下划线（3 个及以上），避免两处填空被配对解析成加粗；代码片段保持原样。
++ * 后面是空白或行尾的下划线不会开启加粗，无需转义，单独成行的 ____ 因此仍是作答横线。
++ */
++export function escapeBlanks(text: string): string {
++    return text.replace(/(`+)[\s\S]*?\1|(?<!\\)_{3,}(?=[^\s_])/g, (match, ticks?: string) =>
++        ticks ? match : '\\_'.repeat(match.length));
++}
++
+ /** 公式以外文字的整理：字面 "\n" 转为换行，选择题选项与题干分行，句末换行转为分段 */
+ function normalizeText(text: string): string {
+     const withNewlines = text.replace(/\\n/g, '\n');
+@@ -111,7 +120,7 @@ function normalizeText(text: string): string {
+         .replace(/\n\s+([①-⑳])/g, '\n$1')
+         .replace(/\n\s+(\d+\))/g, '\n$1')
+         .replace(/\s*###PRESERVE_BREAK###\s*/g, '\n\n');
+-    return normalizeBoldDelimiters(normalized);
++    return escapeBlanks(normalizeBoldDelimiters(normalized));
+ }
+ 
+ /** 只由公式符号组成的整行（不含中文、全角标点和 Markdown 标记） */
+diff --git a/src/lib/markdown-utils.ts b/src/lib/markdown-utils.ts
+index 4e1a057ca579be4f2930d35f46e479929c514888..b86aabc797c3bf041d711f9a6cd29422069a90ea 100644
+--- a/src/lib/markdown-utils.ts
++++ b/src/lib/markdown-utils.ts
+@@ -1,6 +1,7 @@
+ import { remark } from 'remark';
+ import stripMarkdown from 'strip-markdown';
+ import { frontendLogger } from "@/lib/frontend-logger";
++import { escapeBlanks } from "@/lib/markdown-math";
+ 
+ /**
+  * Clean markdown content to plain text.
+@@ -13,7 +14,7 @@ export function cleanMarkdown(content: string): string {
+         // 1. First, handle custom LaTeX-like escape sequences that remark might not catch or handle as we want
+         // Specifically, handle escaped underscores manually before markdown stripping
+         // because we want "\_" to become "_" (plain text underscore), not removed entirely
+-        let text = content.replace(/\\_/g, '_');
++        let text = escapeBlanks(content.replace(/\\_/g, '_'));
+ 
+         // 2. Use remark to strip markdown formatting
+         const file = remark().use(stripMarkdown).processSync(text);

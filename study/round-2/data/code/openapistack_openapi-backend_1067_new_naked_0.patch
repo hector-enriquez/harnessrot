@@ -1,0 +1,245 @@
+diff --git a/src/validation.test.ts b/src/validation.test.ts
+index 4aa1041c1e46b0c51fb161922046174475bfb1e3..38573ec781a5e76c5ca7bda58f3d83fc2a7e5d52 100644
+--- a/src/validation.test.ts
++++ b/src/validation.test.ts
+@@ -49,6 +49,69 @@ beforeAll(async () => {
+   circularRefDefinition = await dereference(circularRefPath);
+ });
+ 
++describe('OpenAPIValidator.compileSchema', () => {
++  const compile = (schema: unknown) => OpenAPIValidator.compileSchema(new Ajv({ strict: false }), schema);
++
++  test('handles schemas sharing keyword values, as when a $ref has a sibling description', () => {
++    const style = {
++      type: 'object',
++      additionalProperties: false,
++      required: ['foo'],
++      properties: { foo: { type: 'string' }, kind: { enum: ['a', 'b'] } },
++      patternProperties: { '^x-': { type: 'number' } },
++      allOf: [{ minProperties: 1 }],
++    };
++    const validate = compile({
++      type: 'object',
++      properties: {
++        active: { ...style, description: 'Active style.' },
++        default: { ...style, description: 'Default style.' },
++      },
++    });
++
++    for (const key of ['active', 'default']) {
++      expect(validate({ [key]: { foo: 'bar', kind: 'a', 'x-a': 1 } })).toBe(true);
++      expect(validate({ [key]: {} })).toBe(false);
++      expect(validate({ [key]: { foo: 1 } })).toBe(false);
++      expect(validate({ [key]: { foo: 'bar', kind: 'c' } })).toBe(false);
++      expect(validate({ [key]: { foo: 'bar', 'x-a': 'b' } })).toBe(false);
++      expect(validate({ [key]: { foo: 'bar', $ref: 'baz' } })).toBe(false);
++    }
++  });
++
++  test('handles shared enum and const values', () => {
++    const value = { a: [1] };
++    const validate = compile({
++      properties: { a: { const: value }, b: { const: value }, c: { enum: [value] } },
++    });
++    expect(validate({ a: { a: [1] }, b: { a: [1] }, c: { a: [1] } })).toBe(true);
++    expect(validate({ b: { a: [2] } })).toBe(false);
++    expect(validate({ c: { a: [2] } })).toBe(false);
++  });
++
++  test('handles recursive schemas sharing a properties map', () => {
++    // eslint-disable-next-line @typescript-eslint/no-explicit-any
++    const node: any = { type: 'object', properties: { value: { type: 'number' } } };
++    node.properties.next = { ...node, description: 'Next node.' };
++    const validate = compile({ properties: { a: node, b: { ...node, description: 'Another node.' } } });
++
++    for (const key of ['a', 'b']) {
++      expect(validate({ [key]: { value: 1, next: { value: 2, next: { value: 3 } } } })).toBe(true);
++      expect(validate({ [key]: { value: 1, next: { value: 2, next: { value: '3' } } } })).toBe(false);
++    }
++  });
++
++  test.each(['a/b', 'a~b', 'a b', '50%', '~1', 'properties', 'enum', 'ä#?'])(
++    'handles repeated schemas under a property named %j',
++    (name) => {
++      const shared = { type: 'object', properties: { foo: { type: 'string' } } };
++      const validate = compile({ properties: { [name]: { properties: { x: shared } }, other: shared } });
++      expect(validate({ other: { foo: 'bar' } })).toBe(true);
++      expect(validate({ other: { foo: 1 } })).toBe(false);
++    },
++  );
++});
++
+ describe.each([{}, { lazyCompileValidators: true }])('OpenAPIValidator with opts %j', (constructorOpts) => {
+   describe('.validateRequest', () => {
+     describe('path params in path base object', () => {
+diff --git a/src/validation.ts b/src/validation.ts
+index 0be7cbacfb35ff5391f90fd2a28ff7bf1c300852..a36e79096c80c9a8d387039573614a7d54b7909d 100644
+--- a/src/validation.ts
++++ b/src/validation.ts
+@@ -59,6 +59,60 @@ interface StatusBasedResponseValidatorsFunctionMap {
+   [statusCode: string]: ValidateFunction;
+ }
+ 
++/**
++ * What a value inside a JSON schema represents: a schema (or a list of schemas), a map of names to schemas, or
++ * anything else, e.g. the value of `enum`, `required` or `example`.
++ */
++type SchemaPosition = 'schema' | 'schemaMap' | 'data';
++
++/** JSON schema keywords whose value is a schema or a list of schemas */
++const SCHEMA_KEYWORDS = new Set([
++  'additionalItems',
++  'additionalProperties',
++  'allOf',
++  'anyOf',
++  'contains',
++  'contentSchema',
++  'else',
++  'if',
++  'items',
++  'not',
++  'oneOf',
++  'prefixItems',
++  'propertyNames',
++  'then',
++  'unevaluatedItems',
++  'unevaluatedProperties',
++]);
++
++/** JSON schema keywords whose value is a map of names to schemas */
++const SCHEMA_MAP_KEYWORDS = new Set([
++  '$defs',
++  'definitions',
++  'dependencies',
++  'dependentSchemas',
++  'patternProperties',
++  'properties',
++]);
++
++const getChildPosition = (parent: SchemaPosition, key: string): SchemaPosition => {
++  if (parent === 'schemaMap') {
++    return 'schema';
++  }
++  if (parent === 'schema') {
++    if (SCHEMA_KEYWORDS.has(key)) {
++      return 'schema';
++    }
++    if (SCHEMA_MAP_KEYWORDS.has(key)) {
++      return 'schemaMap';
++    }
++  }
++  return 'data';
++};
++
++/** Escapes a key for use in a JSON pointer inside a URI fragment */
++const escapeJsonPointer = (key: string): string => encodeURIComponent(key.replace(/~/g, '~0').replace(/\//g, '~1'));
++
+ export enum ValidationContext {
+   RequestBody = 'requestBodyValidator',
+   Params = 'paramsValidator',
+@@ -516,62 +570,69 @@ export class OpenAPIValidator<D extends Document = Document> {
+   }
+ 
+   /**
+-   * Produces a deep clone which replaces object reference cycles with JSONSchema refs.
++   * Produces a deep clone which replaces repeated schema objects and object reference cycles with JSONSchema refs.
++   *
++   * A `$ref` is only meaningful where JSON Schema expects a schema. Other values, such as a `properties` map or a
++   * `required` array, may also be shared between schemas, but those are copied instead of being replaced with a ref.
++   *
+    * This function is based on [cycle.js]{@link https://github.com/douglascrockford/JSON-js/blob/master/cycle.js}, which was referred by
+    * the [MDN]{@link https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Errors/Cyclic_object_value}.
+    * @param object An object for which to remove cycles
+    */
+   private static decycle(object: any): any {
+-    const objects = new WeakMap(); // object to path mappings
+-    return (function derez(value, path) {
++    const paths = new WeakMap<object, string>(); // object to path mappings
++    return (function derez(value: any, path: string, position: SchemaPosition): any {
+       // The derez function recurses through the object, producing the deep copy.
+ 
+-      let oldPath; // The path of an earlier occurance of value
+-      let nu: any; // The new object or array
+-
+       // typeof null === "object", so go on if this value is really an object but not
+       // one of the weird builtin objects.
+ 
+       if (
+-        typeof value === 'object' &&
+-        value !== null &&
+-        !(value instanceof Boolean) &&
+-        !(value instanceof Date) &&
+-        !(value instanceof Number) &&
+-        !(value instanceof RegExp) &&
+-        !(value instanceof String)
++        typeof value !== 'object' ||
++        value === null ||
++        value instanceof Boolean ||
++        value instanceof Date ||
++        value instanceof Number ||
++        value instanceof RegExp ||
++        value instanceof String
+       ) {
+-        // If the value is an object or array, look to see if we have already
+-        // encountered it. If so, return a {"$ref":PATH} object. This uses an
+-        // ES6 WeakMap.
++        return value;
++      }
++
++      // Lists and maps of schemas can't be replaced with a ref, so they are always copied.
++      // Any cycle through them also goes through a schema object, which ends the recursion.
+ 
+-        oldPath = objects.get(value);
++      const isSchemaList = position === 'schema' && Array.isArray(value);
++      if (!isSchemaList && position !== 'schemaMap') {
++        // Look to see if we have already encountered the value. If so, return a
++        // {"$ref":PATH} object. Otherwise, remember the value and its path.
++
++        const oldPath = paths.get(value);
+         if (oldPath !== undefined) {
+           return { $ref: oldPath };
+         }
++        paths.set(value, path);
++      }
+ 
+-        // Otherwise, accumulate the unique value and its path.
+-
+-        objects.set(value, path);
++      let copy: any;
++      if (Array.isArray(value)) {
++        // The elements of e.g. allOf are schemas, the elements of e.g. enum are data.
++        copy = value.map((element, i) => derez(element, `${path}/${i}`, position));
++      } else {
++        copy = {};
++        Object.keys(value).forEach((name) => {
++          copy[name] = derez(value[name], `${path}/${escapeJsonPointer(name)}`, getChildPosition(position, name));
++        });
++      }
+ 
+-        // If it is an array, replicate the array.
++      // Data is only remembered while it's being copied, to detect cycles. Data that is
++      // merely repeated, e.g. a shared enum, has to be copied each time.
+ 
+-        if (Array.isArray(value)) {
+-          nu = [];
+-          value.forEach((element, i) => {
+-            nu[i] = derez(element, path + '/' + i);
+-          });
+-        } else {
+-          // If it is an object, replicate the object.
+-          nu = {};
+-          Object.keys(value).forEach((name) => {
+-            nu[name] = derez(value[name], path + '/' + name);
+-          });
+-        }
+-        return nu;
++      if (position === 'data') {
++        paths.delete(value);
+       }
+-      return value;
+-    })(object, '#');
++      return copy;
++    })(object, '#', 'schema');
+   }
+ 
+   /**

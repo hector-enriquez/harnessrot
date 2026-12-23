@@ -1,0 +1,182 @@
+diff --git a/src/handler.ts b/src/handler.ts
+index 3a31a2c962ddd61782a3acbd08c48afb2e28a714..0c62b20722fca0d841b1eec892bf0b9920be894a 100644
+--- a/src/handler.ts
++++ b/src/handler.ts
+@@ -583,37 +583,7 @@ export function createHandler<
+   } = options;
+ 
+   return async function handler(req) {
+-    let acceptedMediaType: AcceptableMediaType | null = null;
+-    const accepts = (getHeader(req, 'accept') || '*/*')
+-      .replace(/\s/g, '')
+-      .toLowerCase()
+-      .split(',');
+-    for (const accept of accepts) {
+-      // accept-charset became obsolete, shouldnt be used (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Charset)
+-      // TODO: handle the weight parameter "q"
+-      const [mediaType, ...params] = accept.split(';');
+-      const charset =
+-        params?.find((param) => param.includes('charset=')) || 'charset=utf-8'; // utf-8 is assumed when not specified;
+-
+-      if (
+-        mediaType === 'application/graphql-response+json' &&
+-        charset === 'charset=utf-8'
+-      ) {
+-        acceptedMediaType = 'application/graphql-response+json';
+-        break;
+-      }
+-
+-      // application/json should be the default until watershed
+-      if (
+-        (mediaType === 'application/json' ||
+-          mediaType === 'application/*' ||
+-          mediaType === '*/*') &&
+-        (charset === 'charset=utf-8' || charset === 'charset=utf8')
+-      ) {
+-        acceptedMediaType = 'application/json';
+-        break;
+-      }
+-    }
++    const acceptedMediaType = negotiateMediaType(getHeader(req, 'accept'));
+     if (!acceptedMediaType) {
+       return [
+         null,
+@@ -768,6 +738,68 @@ type AcceptableMediaType =
+   | 'application/graphql-response+json'
+   | 'application/json';
+ 
++/**
++ * Selects the response media type from the request's `Accept` header, or `null`
++ * if none of the supported media types are acceptable.
++ *
++ * The weight (`q`) of each supported media type is taken from the most specific
++ * media range matching it, as per https://www.rfc-editor.org/rfc/rfc9110#section-12.5.1.
++ * On equal weights, the one matched earlier in the header is selected.
++ */
++function negotiateMediaType(
++  acceptHeader: string | null | undefined,
++): AcceptableMediaType | null {
++  const ranges = (acceptHeader || '*/*')
++    .replace(/\s/g, '')
++    .toLowerCase()
++    .split(',')
++    .map((accept) => {
++      const [mediaRange, ...params] = accept.split(';');
++      // accept-charset became obsolete, shouldnt be used (https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Accept-Charset)
++      const charset =
++        params.find((param) => param.includes('charset=')) || 'charset=utf-8'; // utf-8 is assumed when not specified;
++      const weight = parseFloat(
++        params.find((param) => param.startsWith('q='))?.slice(2) ?? '1',
++      );
++      // malformed weights are ignored
++      const q = Number.isNaN(weight) ? 1 : Math.min(Math.max(weight, 0), 1);
++      return { mediaRange, charset, q };
++    });
++
++  let accepted: AcceptableMediaType | null = null;
++  let acceptedQ = 0;
++  let acceptedIndex = -1;
++  for (const mediaType of [
++    // application/json should be the default until watershed
++    'application/json',
++    'application/graphql-response+json',
++  ] as const) {
++    // from most to least specific
++    for (const mediaRange of [mediaType, 'application/*', '*/*']) {
++      const index = ranges.findIndex(
++        (range) =>
++          range.mediaRange === mediaRange &&
++          (range.charset === 'charset=utf-8' ||
++            (range.charset === 'charset=utf8' &&
++              mediaType === 'application/json')),
++      );
++      const range = ranges[index];
++      if (!range) continue;
++
++      if (
++        range.q > acceptedQ ||
++        (accepted && range.q === acceptedQ && index < acceptedIndex)
++      ) {
++        accepted = mediaType;
++        acceptedQ = range.q;
++        acceptedIndex = index;
++      }
++      break; // less specific ranges dont apply
++    }
++  }
++  return accepted;
++}
++
+ /**
+  * Creates an appropriate GraphQL over HTTP response following the provided arguments.
+  *
+diff --git a/tests/handler.test.ts b/tests/handler.test.ts
+index ae910d6022cb8ba650585b0e97b4f24b8114ec02..20d223505f662e9f8a6f42dd1fb3fe233ed837a7 100644
+--- a/tests/handler.test.ts
++++ b/tests/handler.test.ts
+@@ -462,3 +462,65 @@ it('should accept both utf-8 and utf8 charsets ', async () => {
+     ]
+   `);
+ });
++
++it.each([
++  // weights
++  ['application/json;q=0', null],
++  ['application/json; Q=0.000', null],
++  ['application/json; charset=utf-8; q=0', null],
++  ['application/graphql-response+json;q=0', null],
++  ['application/xml, application/json;q=0', null],
++  ['*/*;q=0', null],
++  [
++    'application/json;q=0, application/graphql-response+json;q=1',
++    'application/graphql-response+json',
++  ],
++  [
++    'application/graphql-response+json;q=0.1, application/json;q=1',
++    'application/json',
++  ],
++  [
++    'application/json;q=0.9, application/graphql-response+json',
++    'application/graphql-response+json',
++  ],
++  ['application/json;q=nope', 'application/json'],
++  // most specific range takes precedence
++  ['application/json;q=0, */*', 'application/graphql-response+json'],
++  ['*/*, application/json;q=0', 'application/graphql-response+json'],
++  ['application/*;q=0, */*', null],
++  ['application/graphql-response+json;q=0.5, */*;q=0.8', 'application/json'],
++  // header order on equal weights
++  [
++    'application/graphql-response+json, application/json',
++    'application/graphql-response+json',
++  ],
++  [
++    'application/json;q=0.5, application/graphql-response+json;q=0.5',
++    'application/json',
++  ],
++  [
++    'application/graphql-response+json, */*',
++    'application/graphql-response+json',
++  ],
++  ['*/*, application/graphql-response+json', 'application/json'],
++  // default
++  ['*/*', 'application/json'],
++  ['application/*', 'application/json'],
++  ['text/html, */*;q=0.8', 'application/json'],
++])('should negotiate accept "%s" to %s', async (accept, mediaType) => {
++  const { request } = createTHandler();
++
++  const [body, init] = await request(
++    'GET',
++    { query: '{ __typename }' },
++    { accept },
++  );
++
++  if (mediaType) {
++    expect(init.status).toBe(200);
++    expect(init.headers?.['content-type']).toBe(`${mediaType}; charset=utf-8`);
++  } else {
++    expect(body).toBeNull();
++    expect(init.status).toBe(406);
++  }
++});

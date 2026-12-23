@@ -1,0 +1,100 @@
+diff --git a/src/lib/hooks/__tests__/useShell.test.ts b/src/lib/hooks/__tests__/useShell.test.ts
+index 5877492b0adc8b5201e0c5707d1e824326e27f75..9f6419b8f05934ddcf4abb1b232334f4a2daeef3 100644
+--- a/src/lib/hooks/__tests__/useShell.test.ts
++++ b/src/lib/hooks/__tests__/useShell.test.ts
+@@ -1,6 +1,7 @@
+ import { renderHook, act, waitFor } from "@testing-library/react";
+ import { listen } from "@tauri-apps/api/event";
+ import { useShell } from "../useShell";
++import { useNodeShell } from "../useNodeShell";
+ import { getPodContainers, shellStart } from "../../tauri/commands";
+ import type { ShellEvent } from "../../types";
+ 
+@@ -14,6 +15,8 @@ jest.mock("../../tauri/commands", () => ({
+   shellResize: jest.fn().mockResolvedValue(undefined),
+   shellClose: jest.fn().mockResolvedValue(undefined),
+   getPodContainers: jest.fn().mockResolvedValue(["app"]),
++  nodeShellStart: jest.fn().mockResolvedValue(undefined),
++  nodeShellCleanup: jest.fn().mockResolvedValue(undefined),
+ }));
+ 
+ describe("useShell Closed events", () => {
+@@ -86,3 +89,40 @@ describe("useShell Closed events", () => {
+     expect(result.current.error).toBeNull();
+   });
+ });
++
++// Regression: "Closed" cleared the session id, which made connect() skip
++// removing the old listener. Tabs reuse their session id, so every reconnect
++// printed the output one more time.
++describe.each([
++  {
++    name: "useShell",
++    useHook: (onOutput: (data: string) => void) =>
++      useShell("default", "my-pod", { onOutput }, "tab-1"),
++  },
++  {
++    name: "useNodeShell",
++    useHook: (onOutput: (data: string) => void) => useNodeShell("my-node", { onOutput }, "tab-1"),
++  },
++])("$name reconnect", ({ useHook }) => {
++  it("delivers output once after the session closed", async () => {
++    const handlers = new Set<(event: { payload: ShellEvent }) => void>();
++    (listen as jest.Mock).mockImplementation((_event, handler) => {
++      handlers.add(handler);
++      return Promise.resolve(() => handlers.delete(handler));
++    });
++    const emit = (payload: ShellEvent) =>
++      act(() => [...handlers].forEach((handler) => handler({ payload })));
++
++    const onOutput = jest.fn();
++    const { result } = renderHook(() => useHook(onOutput));
++
++    await act(() => result.current.connect());
++    emit({ type: "Started", data: { session_id: "tab-1" } });
++    emit({ type: "Closed", data: { session_id: "tab-1", reason: null } });
++    await act(() => result.current.connect());
++    emit({ type: "Started", data: { session_id: "tab-1" } });
++    emit({ type: "Output", data: "a" });
++
++    expect(onOutput).toHaveBeenCalledTimes(1);
++  });
++});
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..07c375de6d9ea323948b148214bf92b3902f20d7 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -69,11 +69,10 @@ export function useNodeShell(
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
+     }
++    // Not tied to the session id: "Closed" clears that but leaves the listener
++    unlistenRef.current?.();
++    unlistenRef.current = null;
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+     sessionIdRef.current = sessionId;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..850f952c02b3694487538cfa2d147de1d810dfbd 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -98,11 +98,10 @@ export function useShell(
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
+       }
++      // Not tied to the session id: "Closed" clears that but leaves the listener
++      unlistenRef.current?.();
++      unlistenRef.current = null;
+ 
+       // Use override or generate new session ID
+       const sessionId = sessionIdOverride || `shell-${namespace}-${podName}-${Date.now()}`;

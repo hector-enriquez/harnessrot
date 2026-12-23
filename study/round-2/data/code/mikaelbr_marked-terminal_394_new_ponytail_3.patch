@@ -1,0 +1,140 @@
+diff --git a/README.md b/README.md
+index 34b18723e76f5fa22d54bdbec289822acc91b94c..7a2bd034218a8fc17f8b81d8feafb6694537ea7b 100644
+--- a/README.md
++++ b/README.md
+@@ -198,7 +198,7 @@ const defaultOptions = {
+   text: (s) => s,
+ 
+   // Formats the bulletpoints and numbers for lists
+-  list: function (body, ordered, indent) {/* ... */},
++  list: function (body, ordered, indent, start) {/* ... */},
+ 
+   // Reflow and print-out width
+   width: 80, // only applicable when reflow is true
+diff --git a/src/index.ts b/src/index.ts
+index 004b209443ae16cd6377f6838422d5a668f0306e..3b1ab1a6310f549db024e61cee9dce6739361c46 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -12,7 +12,13 @@ export { defaultSheet } from './highlight.ts';
+ export type { ImageOptions, ImageProtocol } from './images/index.ts';
+ export type { StyleFn } from './style.ts';
+ 
+-export type ListFn = (body: string, ordered: boolean, indent: string) => string;
++export type ListFn = (
++  body: string,
++  ordered: boolean,
++  indent: string,
++  /** Number of the first item, only meaningful for ordered lists. */
++  start?: number
++) => string;
+ export type ImageFn = (
+   href: string,
+   title: string | null | undefined,
+@@ -224,8 +230,9 @@ export function markedTerminal(
+       // Top-level lists aren't indented, their markers set them apart
+       const nested = listMarkerWidth > 0;
+       if (nested) listIndent += tab.length;
++      const start = Number(token.start);
+       listMarkerWidth = token.ordered
+-        ? numberedPoint(token.items.length).length
++        ? numberedPoint(start + token.items.length - 1).length
+         : BULLET_POINT.length;
+ 
+       let body = '';
+@@ -235,7 +242,7 @@ export function markedTerminal(
+ 
+       listIndent = parentIndent;
+       listMarkerWidth = parentMarkerWidth;
+-      body = o.list(body, token.ordered, tab);
++      body = o.list(body, token.ordered, tab, start);
+       return section(
+         fixNestedLists(nested ? indentLines(tab, body) : body, tab)
+       );
+@@ -288,7 +295,11 @@ export function markedTerminal(
+       // starts, which breaks nested list indentation.
+       const ownTokens = item.tokens.filter((t) => t.type !== 'list');
+       const nestedLists = item.tokens.filter((t) => t.type === 'list');
+-      text += parse.call(this.parser, ownTokens, !!item.loose);
++      for (const [i, token] of ownTokens.entries()) {
++        // Tight text doesn't end its line, unlike other blocks
++        if (ownTokens[i - 1]?.type === 'text') text += '\n';
++        text += parse.call(this.parser, [token], !!item.loose);
++      }
+       if (text.includes('\n')) text = text.trim();
+       text = transform(text);
+       // Loose items are reflowed as paragraphs; tight items are bare text
+@@ -635,15 +646,24 @@ function numberedPoint(n: number, max = n): string {
+   return `${`${n}.`.padEnd(`${max}.`.length)} `;
+ }
+ 
+-function numberedLines(lines: string, indent: string): string {
++function numberedLines(lines: string, indent: string, start: number): string {
+   const nonEmpty = lines.split('\n').filter(identity);
+-  const max = nonEmpty.filter(isOwnPoint).length;
+-  return pointLines(nonEmpty, indent, (num) => numberedPoint(num, max));
++  const max = start + nonEmpty.filter(isOwnPoint).length - 1;
++  return pointLines(nonEmpty, indent, (num) =>
++    numberedPoint(start + num - 1, max)
++  );
+ }
+ 
+-function list(body: string, ordered: boolean, indent: string): string {
++function list(
++  body: string,
++  ordered: boolean,
++  indent: string,
++  start = 1
++): string {
+   body = body.trim();
+-  return ordered ? numberedLines(body, indent) : bulletPointLines(body, indent);
++  return ordered
++    ? numberedLines(body, indent, start)
++    : bulletPointLines(body, indent);
+ }
+ 
+ function section(text: string): string {
+diff --git a/tests/list-reflow.test.ts b/tests/list-reflow.test.ts
+index ace28303a9f452fb3627ed2141e9c9f734849b5d..6d274d1d9b949cde3b514998b5a6025a567aeb99 100644
+--- a/tests/list-reflow.test.ts
++++ b/tests/list-reflow.test.ts
+@@ -66,4 +66,40 @@ describe('Ordered list numbering', () => {
+       '1. a\n    1. b\n    2. c\n2. d\n\n'
+     );
+   });
++
++  it('should start at the number of the first item', () => {
++    expect(plain('3. three\n4. four')).toBe('3. three\n4. four\n\n');
++    expect(plain('0. zero\n1. one')).toBe('0. zero\n1. one\n\n');
++    expect(plain('* a\n\n  5. b\n  6. c')).toBe('* a\n    5. b\n    6. c\n\n');
++  });
++
++  it('should align and reflow to the widest number from the start', () => {
++    expect(
++      markup('9. A single ordered line that continues here\n10. ten')
++    ).toBe('9.  A single ordered line that\n    continues here\n10. ten\n\n');
++  });
++});
++
++describe('Blocks in tight list items', () => {
++  const plain = (str: string) => stripTermEsc(render(str, plainOptions));
++
++  it.each([
++    ['code', '```sh\n  npm i x\n  ```'],
++    ['blockquote', '> quote'],
++    ['table', '| x |\n  |---|\n  | 1 |'],
++    ['heading', '# title'],
++    ['html', '<div>x</div>']
++  ])('should start %s on its own line', (_, block) => {
++    for (const text of ['a', '[x] a']) {
++      const tight = plain(`- ${text}\n  ${block}\n- b`);
++      expect(tight.split('\n')[0]).toBe(`* ${text.replace('x', 'X')}`);
++      expect(tight).toBe(plain(`- ${text}\n\n  ${block}\n- b`));
++    }
++  });
++
++  it('should indent the block to the item text', () => {
++    expect(plain('1. Install:\n   ```sh\n   npm i x\n   ```\n2. Run it')).toBe(
++      '1. Install:\n       npm i x\n2. Run it\n\n'
++    );
++  });
+ });

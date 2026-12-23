@@ -1,0 +1,134 @@
+diff --git a/src/generate.ts b/src/generate.ts
+index fd6b4986af17ec7920f18558d31a8228dde44dd5..a0ca0a3db38e91083b6736eb55a728c7ccccb538 100644
+--- a/src/generate.ts
++++ b/src/generate.ts
+@@ -1,11 +1,21 @@
+ import { HeaderMapping } from ".";
+ 
++/* RFC-4180
++6.  Fields containing line breaks (CRLF), double quotes, and commas should be enclosed in double-quotes.
++7.  If double-quotes are used to enclose fields, then a double-quote inside a field must be escaped by preceding it with
++ another double quote. For example: "aaa","b""bb","ccc"
++ In order to support something other than commas as delimiters, we will substitute delimiter for comma in rule 6,
++ although use of a double quotes or CRLF as delimiter is unsupported. */
++const quoteField = (value: string, delimiter: string) =>
++  new RegExp(`["${delimiter}\r\n]`).test(value)
++    ? `"${value.replace(/"/g, '""')}"`
++    : value;
++
+ export const csvGenerateRow = (
+   row: any,
+   headerKeys: string[] | HeaderMapping[],
+   delimiter: string,
+ ) => {
+-  const needsQuoteWrapping = new RegExp(`["${delimiter}\r\n]`);
+   return headerKeys
+     .map((header) => {
+       const fieldName = typeof header === "string" ? header : header.key;
+@@ -16,17 +26,7 @@ export const csvGenerateRow = (
+       if (typeof value !== "string") {
+         value = String(value);
+       }
+-      /* RFC-4180
+-      6.  Fields containing line breaks (CRLF), double quotes, and commas should be enclosed in double-quotes.
+-      7.  If double-quotes are used to enclose fields, then a double-quote inside a field must be escaped by preceding it with
+-       another double quote. For example: "aaa","b""bb","ccc"
+-       In order to support something other than commas as delimiters, we will substitute delimiter for comma in rule 6,
+-       although use of a double quotes or CRLF as delimiter is unsupported. */
+-      if (needsQuoteWrapping.test(value)) {
+-        return `"${value.replace(/"/g, '""')}"`;
+-      } else {
+-        return value;
+-      }
++      return quoteField(value, delimiter);
+     })
+     .join(delimiter);
+ };
+@@ -50,7 +50,7 @@ export const csvGenerate = (
+ ) => {
+   const headerKeys = headers ?? getAllUniqueKeys(data);
+   const headerRow = headerKeys.map((header) =>
+-    typeof header === "string" ? header : header.label,
++    quoteField(typeof header === "string" ? header : header.label, delimiter),
+   );
+   const csv = data.map((row) => csvGenerateRow(row, headerKeys, delimiter));
+ 
+diff --git a/src/index.ts b/src/index.ts
+index 0911b5898bf77e0bacaaed56fe2d6825d5a582ea..17a91dcbbfe6a793b4b48efe8e04c8955a94c40e 100644
+--- a/src/index.ts
++++ b/src/index.ts
+@@ -22,18 +22,6 @@ const csvDownload = ({
+ }: CsvDownloadProps): void => {
+   const formattedFilename = getFilename(filename);
+ 
+-  if (data.length === 0) {
+-    triggerCsvDownload(
+-      headers
+-        ? headers
+-            .map((h) => (typeof h === "string" ? h : h.label))
+-            .join(delimiter)
+-        : "",
+-      formattedFilename,
+-    );
+-    return;
+-  }
+-
+   const csvAsString = csvGenerate(data, headers, delimiter);
+ 
+   triggerCsvDownload(csvAsString, formattedFilename);
+diff --git a/test/generate.spec.ts b/test/generate.spec.ts
+index 220bdf7ac03db67d4e2488de0a966431350f7e60..e680a495c07367ff1e80fb81a2b0d7866d7c0396 100644
+--- a/test/generate.spec.ts
++++ b/test/generate.spec.ts
+@@ -119,4 +119,33 @@ describe("csvGenerate", () => {
+     const expectedCsv = `ID,Full Name,Age\r\n1,Alice,\r\n2,Bob,\r\n3,Charlie,`;
+     expect(csvGenerate(mockData, headers, ",")).toEqual(expectedCsv);
+   });
++
++  test("quotes a header label containing the delimiter", () => {
++    const headers: HeaderMapping[] = [
++      { key: "id", label: "ID" },
++      { key: "name", label: "Name, full" },
++    ];
++    expect(csvGenerate([{ id: 1, name: "Doe, Jane" }], headers, ",")).toEqual(
++      `ID,"Name, full"\r\n1,"Doe, Jane"`
++    );
++  });
++
++  test("quotes keys used as headers and doubles their double-quotes", () => {
++    const mockData = [{ "Last, First": "Doe, Jane", 'Size (5")': "x" }];
++    expect(csvGenerate(mockData, undefined, ",")).toEqual(
++      `"Last, First","Size (5"")"\r\n"Doe, Jane",x`
++    );
++  });
++
++  test("quotes a header label containing CRLF", () => {
++    expect(csvGenerate([], ["id", "Full\r\nName"], ",")).toEqual(
++      `id,"Full\r\nName"`
++    );
++  });
++
++  test("quotes header labels based on the custom delimiter", () => {
++    expect(csvGenerate([], ["Last, First", "a;b"], ";")).toEqual(
++      `Last, First;"a;b"`
++    );
++  });
+ });
+diff --git a/test/index.spec.ts b/test/index.spec.ts
+index 6cf93616798df6773b944a0537bf03a8a24ab297..0b866a3515665aaa9b8ff65ae39d902ec91874b1 100644
+--- a/test/index.spec.ts
++++ b/test/index.spec.ts
+@@ -46,6 +46,13 @@ describe("csvDownload", () => {
+     csvDownload({ data: [] });
+   });
+ 
++  test("quotes header labels when data is empty", async () => {
++    csvDownload({ data: [], headers: ["id", "Name, full"] });
++    expect(await getBlobAsText(capturedBlob as Blob)).toEqual(
++      `id,"Name, full"`
++    );
++  });
++
+   test("with data, using comma delimiter as default", async () => {
+     csvDownload({ data: mockData });
+     expect(link.href).toContain("test/url");

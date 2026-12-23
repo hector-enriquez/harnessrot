@@ -1,0 +1,122 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..98300f0c4000de7e9021fadebcd41f81bbc1abd3 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -212,6 +212,28 @@ describe('代码渲染', () => {
+     });
+ });
+ 
++describe('题干填空', () => {
++    it.each([
++        '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。',
++        '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。',
++        '沿（___）剪开，得到（______）。',
++    ])('多处下划线填空全部保留，中间文字不加粗：%s', (content) => {
++        const html = renderToStaticMarkup(<MarkdownRenderer content={content} />);
++        expect(html).toContain(`<p class="mb-3 leading-relaxed">${content}</p>`);
++    });
++
++    it('不影响下划线加粗、斜体、代码和表格', () => {
++        const html = renderToStaticMarkup(
++            <MarkdownRenderer content={'__重点__ _斜体_ **填____空** `a____b`\n\n| 甲 | 乙 |\n| --- | --- |\n| ____ | ____ |'} />,
++        );
++        expect(html).toContain('<strong class="font-bold">重点</strong>');
++        expect(html).toContain('<em class="italic">斜体</em>');
++        expect(html).toContain('<strong class="font-bold">填____空</strong>');
++        expect(html).toContain('>a____b</code>');
++        expect(html.match(/<td[^>]*>____<\/td>/g)).toHaveLength(2);
++    });
++});
++
+ describe('作答横线', () => {
+     it('单独成行的下划线渲染为留出书写高度的作答横线，--- 仍是普通分隔线', () => {
+         const html = renderToStaticMarkup(<MarkdownRenderer content={'1. 我每天七点起床。\n____\n\n---'} />);
+diff --git a/src/__tests__/unit/markdown-utils.test.ts b/src/__tests__/unit/markdown-utils.test.ts
+index 87ee90269ab3c0d868e15607c6174d3e0dcf6921..3f75e89c734f56b86d3b02e24a8c285514b0db36 100644
+--- a/src/__tests__/unit/markdown-utils.test.ts
++++ b/src/__tests__/unit/markdown-utils.test.ts
+@@ -39,4 +39,9 @@ describe('cleanMarkdown', () => {
+     it('转义的下划线还原为下划线', () => {
+         expect(cleanMarkdown('填空：\\_\\_\\_')).toBe('填空：___');
+     });
++
++    it('保留多处填空的下划线', () => {
++        const text = '沿（____）剪开，得到两个（____）的三角形';
++        expect(cleanMarkdown(text)).toBe(text);
++    });
+ });
+diff --git a/src/components/markdown-renderer.tsx b/src/components/markdown-renderer.tsx
+index 481515a4b5f97159672526c322ece20c66af3203..6cc33323ca89ba3c8479d74e1f6b85ca5c435072 100644
+--- a/src/components/markdown-renderer.tsx
++++ b/src/components/markdown-renderer.tsx
+@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
+ import rehypeKatex from 'rehype-katex';
+ import 'katex/dist/katex.min.css';
+ import { prepareMarkdownMath } from '@/lib/markdown-math';
++import { remarkFillBlanks } from '@/lib/remark-fill-blanks';
+ 
+ /** 由下划线组成的分隔线（如 ____）：题目中的作答横线，而非 --- / *** 分隔线 */
+ function isWritingLine(source: string): boolean {
+@@ -23,7 +24,7 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
+     return (
+         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
+             <ReactMarkdown
+-                remarkPlugins={[remarkMath, remarkGfm]}
++                remarkPlugins={[remarkMath, remarkGfm, remarkFillBlanks]}
+                 rehypePlugins={[rehypeKatex]}
+                 components={{
+                     // 自定义样式
+diff --git a/src/lib/markdown-utils.ts b/src/lib/markdown-utils.ts
+index 4e1a057ca579be4f2930d35f46e479929c514888..9aec7a1783d2461146cf7b3d4514c9933317758e 100644
+--- a/src/lib/markdown-utils.ts
++++ b/src/lib/markdown-utils.ts
+@@ -1,6 +1,7 @@
+ import { remark } from 'remark';
+ import stripMarkdown from 'strip-markdown';
+ import { frontendLogger } from "@/lib/frontend-logger";
++import { remarkFillBlanks } from "@/lib/remark-fill-blanks";
+ 
+ /**
+  * Clean markdown content to plain text.
+@@ -16,7 +17,7 @@ export function cleanMarkdown(content: string): string {
+         let text = content.replace(/\\_/g, '_');
+ 
+         // 2. Use remark to strip markdown formatting
+-        const file = remark().use(stripMarkdown).processSync(text);
++        const file = remark().use(remarkFillBlanks).use(stripMarkdown).processSync(text);
+         text = String(file);
+ 
+         // 3. Post-processing: specific cleanups for this app
+diff --git a/src/lib/remark-fill-blanks.ts b/src/lib/remark-fill-blanks.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..97c6161ddd46c5605890fc6e73ea546aebc99d69
+--- /dev/null
++++ b/src/lib/remark-fill-blanks.ts
+@@ -0,0 +1,27 @@
++import type { Extension, Tokenizer } from 'micromark-util-types';
++import type { Processor } from 'unified';
++
++const UNDERSCORE = 95;
++
++const tokenizeFillBlank: Tokenizer = (effects, ok, nok) => {
++    let size = 0;
++    return function run(code) {
++        if (code === UNDERSCORE) {
++            if (size === 0) effects.enter('data');
++            size += 1;
++            effects.consume(code);
++            return run;
++        }
++        if (size < 3) return nok(code);
++        effects.exit('data');
++        return ok(code);
++    };
++};
++
++const fillBlankSyntax: Extension = { text: { [UNDERSCORE]: { name: 'fillBlank', tokenize: tokenizeFillBlank } } };
++
++/** 连续 3 个及以上的下划线是题目填空，不与别处的下划线配对成加粗；在分词层处理才不会影响代码、链接和单独成行的作答横线 */
++export function remarkFillBlanks(this: Processor): void {
++    const data = this.data();
++    (data.micromarkExtensions ??= []).push(fillBlankSyntax);
++}

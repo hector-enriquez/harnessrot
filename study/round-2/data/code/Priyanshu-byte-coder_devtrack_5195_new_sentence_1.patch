@@ -1,0 +1,111 @@
+diff --git a/src/lib/readme-retrieval.ts b/src/lib/readme-retrieval.ts
+index 81798713bccd4cafb62e8c446812f433d8e75ba1..475ad228d71970d0b62bd97979833dcaef67449c 100644
+--- a/src/lib/readme-retrieval.ts
++++ b/src/lib/readme-retrieval.ts
+@@ -37,6 +37,17 @@ export interface ReadmeExcerpt {
+ }
+ 
+ const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
++const HTML_HEADING = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*?)<\/h\1\s*>/i;
++const ENTITIES = new Map([
++  ["&amp;", "&"],
++  ["&lt;", "<"],
++  ["&gt;", ">"],
++  ["&quot;", '"'],
++  ["&apos;", "'"],
++  ["&#39;", "'"],
++  ["&#x27;", "'"],
++  ["&nbsp;", " "],
++]);
+ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ // CommonMark fences: a backtick opener's info string has no backticks, so a
+ // one-line ```npm install``` is an inline code span, not a fence. A closing
+@@ -44,11 +55,22 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+ 
++/** Text of a one-line `<h1>`-`<h6>`; undefined if there is none. */
++function htmlHeading(line: string): string | undefined {
++  // Tags go first, so an encoded "&lt;Provider&gt;" stays in the heading.
++  const text = HTML_HEADING.exec(line)?.[2]
++    .replace(/<[^>]*>/g, "")
++    .replace(/&#?\w+;/g, (entity) => ENTITIES.get(entity) ?? entity)
++    .trim();
++  return text || undefined;
++}
++
+ /**
+  * Splits a README into sections at Markdown headings (`#` style, and `===` /
+- * `---` underlines). Lines inside fenced code blocks are never treated as
+- * headings, so a shell comment such as `# install deps` stays in its section.
+- * Fences follow CommonMark, the way GitHub renders the README.
++ * `---` underlines) and one-line HTML headings (`<h1>` to `<h6>`). Lines
++ * inside fenced code blocks are never treated as headings, so a shell comment
++ * such as `# install deps` stays in its section. Fences follow CommonMark,
++ * the way GitHub renders the README.
+  */
+ export function splitReadmeSections(readme: string): ReadmeSection[] {
+   const lines = readme.replace(/\r\n?/g, "\n").split("\n");
+@@ -79,10 +101,10 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
+       continue;
+     }
+ 
+-    const atx = ATX_HEADING.exec(line);
+-    if (atx) {
++    const title = ATX_HEADING.exec(line)?.[2].trim() ?? htmlHeading(line);
++    if (title !== undefined) {
+       flush();
+-      heading = atx[2].trim();
++      heading = title;
+       buffer = [line];
+       continue;
+     }
+diff --git a/test/readme-retrieval.test.ts b/test/readme-retrieval.test.ts
+index e612f71de107f9b7d125f785f67151009bb0a3a9..cb3483ade4b966b69cea07419610929eb1aa479d 100644
+--- a/test/readme-retrieval.test.ts
++++ b/test/readme-retrieval.test.ts
+@@ -98,6 +98,44 @@ describe("splitReadmeSections", () => {
+   });
+ });
+ 
++describe("HTML headings", () => {
++  it.each([
++    ['<h1 align="center">My Project</h1>', "My Project"],
++    ['<h2><a name="usage"></a>Usage</h2>', "Usage"],
++    ["  <H3>Q&amp;A&nbsp;</H3>", "Q&A"],
++    ["<h2>The <code>&lt;Provider&gt;</code> API</h2>", "The <Provider> API"],
++    ["<h2>Escaping &amp;lt;</h2>", "Escaping &lt;"],
++  ])("starts a section at %s", (line, heading) => {
++    const sections = splitReadmeSections(`Badges\n\n${line}\ntext`);
++    expect(sections.map((s) => s.heading)).toEqual(["", heading]);
++    expect(sections[1].text).toBe(`${line.trim()}\ntext`);
++  });
++
++  it.each([
++    '<h1><img src="logo.png">&nbsp;</h1>',
++    "```html\n<h2>Example</h2>\n```",
++    "Write `<h2>Title</h2>` for a heading.",
++    "<header>Top</header>",
++  ])("does not split at %s", (block) => {
++    const sections = splitReadmeSections(`# A\n\n${block}\n\ntext`);
++    expect(sections.map((s) => s.heading)).toEqual(["A"]);
++  });
++
++  it("finds the section that answers the question", () => {
++    const readme = README.replace(/^## (.+)$/gm, "<h2>$1</h2>").replace(
++      "# Demo",
++      '<h1 align="center">Demo</h1>'
++    );
++    const excerpt = selectReadmeExcerpt(
++      readme,
++      "How do I run the tests?",
++      1000
++    );
++    expect(excerpt.strategy).toBe("ranked");
++    expect(excerpt.text).toContain("<h2>Testing</h2>");
++  });
++});
++
+ describe("tokenize", () => {
+   it("drops stop words and stems simple suffixes", () => {
+     expect(tokenize("How do I run the tests?")).toEqual(["run", "test"]);

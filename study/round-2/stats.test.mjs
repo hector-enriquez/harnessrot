@@ -1,5 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { codeOf, filesOf } from "./code-lines.mjs";
 import { completeRepeats, exact, readings } from "./stats.mjs";
 
 test("the exact test matches Fisher's and ignores tasks without failures", () => {
@@ -24,4 +25,13 @@ test("readings", () => {
   assert.equal(read(0, 0, 0.04).q2, "NOT_SHOWN");
   assert.equal(read(0, 0, 0.02).q2, "FEWER_SOLVED");
   assert.equal(read(0, 0, 0.02, true).q2, "MORE_SOLVED");
+});
+
+test("code lines leave out comments, blank lines and tests", () => {
+  const patch = (file, lines) => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n@@ -1,2 +1,9 @@\n${lines.join("\n")}\n`;
+  const lines = [" const a = 1;", "+// a comment", "+", "+/** Doc", "+ * more", "+ */", "+const b = 2; // code with a comment", "+/* short */ const c = 3;", "+  {/* only a comment */}", "-const old = 0;"];
+  assert.deepEqual(codeOf(patch("src/a.tsx", lines)), ["const b = 2; // code with a comment", "/* short */ const c = 3;"]);
+  assert.equal(codeOf(patch("src/a.test.ts", lines)).length, 0);
+  assert.deepEqual(codeOf(patch("src/a.vue", ["+<!-- two", "+lines -->", "+<p>text</p>"])), ["<p>text</p>"]);
+  assert.equal(filesOf(patch("src/a.ts", lines))[0].added.length, 8);
 });

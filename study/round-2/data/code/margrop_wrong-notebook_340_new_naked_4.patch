@@ -1,0 +1,143 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..5b5e63a8732a2be751dd2dd7e195978199360fba 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -212,6 +212,34 @@ describe('代码渲染', () => {
+     });
+ });
+ 
++describe('行内填空下划线', () => {
++    const render = (content: string) => renderToStaticMarkup(<MarkdownRenderer content={content} />);
++
++    it.each([
++        ['带括号', '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。'],
++        ['不带括号', '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。'],
++        ['三个下划线', '（___）和（___）都是质数。'],
++        ['长度不一', '沿（______）剪开，得到（___）个，共_____个。'],
++    ])('%s的多处填空全部保留，中间文字不加粗', (_name, content) => {
++        expect(render(content)).toContain(`<p class="mb-3 leading-relaxed">${content}</p>`);
++    });
++
++    it('填空与加粗、斜体、公式、表格混用时互不影响', () => {
++        const html = render('__重点__：**（____）**，$a_1$=____，得____。');
++        expect(html).toContain('<strong class="font-bold">重点</strong>');
++        expect(html).toContain('<strong class="font-bold">（____）</strong>');
++        expect(html).toContain('=____，得____。');
++        expect(html).toContain('class="katex"');
++        expect(render('_a_ 与 ____ 和 ____')).toContain('<em class="italic">a</em> 与 ____ 和 ____');
++        expect(render('| 甲 | 乙 |\n| --- | --- |\n| ____米____ | ____ |')).toContain('>____米____</td>');
++    });
++
++    it('代码和链接地址中的下划线保持原样', () => {
++        expect(render('`____a____`')).toMatch(/<code[^>]*>____a____<\/code>/);
++        expect(render('[图](/a____b____c)')).toContain('href="/a____b____c"');
++    });
++});
++
+ describe('作答横线', () => {
+     it('单独成行的下划线渲染为留出书写高度的作答横线，--- 仍是普通分隔线', () => {
+         const html = renderToStaticMarkup(<MarkdownRenderer content={'1. 我每天七点起床。\n____\n\n---'} />);
+diff --git a/src/__tests__/unit/markdown-utils.test.ts b/src/__tests__/unit/markdown-utils.test.ts
+index 87ee90269ab3c0d868e15607c6174d3e0dcf6921..8b0c937a46a0fc5941518c11d56195b72e922068 100644
+--- a/src/__tests__/unit/markdown-utils.test.ts
++++ b/src/__tests__/unit/markdown-utils.test.ts
+@@ -39,4 +39,10 @@ describe('cleanMarkdown', () => {
+     it('转义的下划线还原为下划线', () => {
+         expect(cleanMarkdown('填空：\\_\\_\\_')).toBe('填空：___');
+     });
++
++    it('保留多处填空下划线，不当作加粗标记去掉', () => {
++        const text = '沿（____）剪开，得到两个（____）的三角形，____和____相等。';
++        expect(cleanMarkdown(text)).toBe(text);
++        expect(cleanMarkdown('__已知__ ____')).toBe('已知 ____');
++    });
+ });
+diff --git a/src/components/markdown-renderer.tsx b/src/components/markdown-renderer.tsx
+index 481515a4b5f97159672526c322ece20c66af3203..41e31cecaa28a3542b47ce2b9a755b9036d958e7 100644
+--- a/src/components/markdown-renderer.tsx
++++ b/src/components/markdown-renderer.tsx
+@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
+ import rehypeKatex from 'rehype-katex';
+ import 'katex/dist/katex.min.css';
+ import { prepareMarkdownMath } from '@/lib/markdown-math';
++import { remarkFillBlank } from '@/lib/remark-fill-blank';
+ 
+ /** 由下划线组成的分隔线（如 ____）：题目中的作答横线，而非 --- / *** 分隔线 */
+ function isWritingLine(source: string): boolean {
+@@ -23,7 +24,7 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
+     return (
+         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
+             <ReactMarkdown
+-                remarkPlugins={[remarkMath, remarkGfm]}
++                remarkPlugins={[remarkMath, remarkGfm, remarkFillBlank]}
+                 rehypePlugins={[rehypeKatex]}
+                 components={{
+                     // 自定义样式
+diff --git a/src/lib/markdown-utils.ts b/src/lib/markdown-utils.ts
+index 4e1a057ca579be4f2930d35f46e479929c514888..d933f7a148dbcaeb14f84c6164cf850bd663d4cc 100644
+--- a/src/lib/markdown-utils.ts
++++ b/src/lib/markdown-utils.ts
+@@ -1,6 +1,7 @@
+ import { remark } from 'remark';
+ import stripMarkdown from 'strip-markdown';
+ import { frontendLogger } from "@/lib/frontend-logger";
++import { remarkFillBlank } from '@/lib/remark-fill-blank';
+ 
+ /**
+  * Clean markdown content to plain text.
+@@ -16,7 +17,7 @@ export function cleanMarkdown(content: string): string {
+         let text = content.replace(/\\_/g, '_');
+ 
+         // 2. Use remark to strip markdown formatting
+-        const file = remark().use(stripMarkdown).processSync(text);
++        const file = remark().use(remarkFillBlank).use(stripMarkdown).processSync(text);
+         text = String(file);
+ 
+         // 3. Post-processing: specific cleanups for this app
+diff --git a/src/lib/remark-fill-blank.ts b/src/lib/remark-fill-blank.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..11b11e2c244de9cb81445182d05cc71f931fa73f
+--- /dev/null
++++ b/src/lib/remark-fill-blank.ts
+@@ -0,0 +1,41 @@
++/**
++ * remark 插件：把行内连续 3 个及以上的下划线（填空横线，如 ____）当作普通文字。
++ * Markdown 默认会把两处填空的下划线配对成加粗/斜体，导致填空消失、中间文字变粗。
++ * 在分词阶段处理，因此代码、链接地址、公式以及单独成行的作答横线都不受影响；
++ * __加粗__ 与 _斜体_ 照常解析，粗斜体请使用 ***文字***。
++ */
++import type { Extension, State, Tokenizer } from 'micromark-util-types';
++import type { Processor } from 'unified';
++
++const UNDERSCORE = 95;
++const MIN_BLANK_LENGTH = 3;
++
++const tokenizeFillBlank: Tokenizer = (effects, ok, nok) => {
++    let size = 0;
++
++    const inside: State = (code) => {
++        if (code === UNDERSCORE) {
++            effects.consume(code);
++            size += 1;
++            return inside;
++        }
++        // 不足 3 个时回退，交给默认的强调语法处理
++        if (size < MIN_BLANK_LENGTH) return nok(code);
++        effects.exit('data');
++        return ok(code);
++    };
++
++    return (code) => {
++        effects.enter('data');
++        return inside(code);
++    };
++};
++
++const fillBlankSyntax: Extension = {
++    text: { [UNDERSCORE]: { name: 'fillBlank', tokenize: tokenizeFillBlank } },
++};
++
++export function remarkFillBlank(this: Processor): void {
++    const data = this.data();
++    (data.micromarkExtensions ??= []).push(fillBlankSyntax);
++}

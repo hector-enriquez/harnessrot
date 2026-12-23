@@ -1,0 +1,183 @@
+diff --git a/.changeset/autocomplete-controlled-submit-on-select.md b/.changeset/autocomplete-controlled-submit-on-select.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..d84746607e21962cfadb8e17af7d52b1d69c7d58
+--- /dev/null
++++ b/.changeset/autocomplete-controlled-submit-on-select.md
+@@ -0,0 +1,5 @@
++---
++"@ui-sdk/core": patch
++---
++
++A controlled Autocomplete with `submitOnSelect` passes the chosen suggestion's text to `onSubmit` and submits its form with it, instead of the text before the choice.
+diff --git a/packages/core/src/components/autocomplete/autocomplete-api.ts b/packages/core/src/components/autocomplete/autocomplete-api.ts
+index f9039ccae1b671579f72c0e28f8d0ec5dc88d720..e89b513c8b37896e272f41f094d377e2ba1d4f77 100644
+--- a/packages/core/src/components/autocomplete/autocomplete-api.ts
++++ b/packages/core/src/components/autocomplete/autocomplete-api.ts
+@@ -359,18 +359,19 @@ function autocompleteApiBody(
+     input.setSelectionRange(start, label.length)
+   }
+ 
+-  function submit(event?: Event) {
+-    options().onSubmit?.(store.get().value, { event })
++  function submit(event?: Event, value = store.get().value) {
++    options().onSubmit?.(value, { event })
+     return !event?.defaultPrevented
+   }
+ 
+   // Choosing fills the field with the suggestion's label and closes the list.
++  // Returns the text to submit, which a controlled field may not hold yet.
+   function choose(key: string, event?: Event) {
+     const entry = core.listbox.find(key)
+     if (!entry || core.listbox.disabled(entry) || !editable()) {
+-      return false
++      return undefined
+     }
+-    setValue(entry.label, "item-press", {
++    const accepted = setValue(entry.label, "item-press", {
+       event,
+       item: { value: entry.key, label: entry.label },
+     })
+@@ -379,16 +380,18 @@ function autocompleteApiBody(
+       input.value = store.get().value
+     }
+     hide({ reason: "item-press", event })
+-    return true
++    return accepted ? requested : store.get().value
+   }
+ 
+   // A press on a suggestion. With `submitOnSelect`, the form submits, as Enter would.
+   function press(key: string, event?: Event) {
+-    if (!choose(key, event) || !options().submitOnSelect) {
++    const text = choose(key, event)
++    if (text === undefined || !options().submitOnSelect) {
+       return
+     }
+-    if (submit(event)) {
+-      submitImplicitly(inputElement()?.form)
++    if (submit(event, text)) {
++      // Controlled components render the new value first.
++      queueMicrotask(() => submitImplicitly(inputElement()?.form))
+     }
+   }
+ 
+@@ -401,11 +404,12 @@ function autocompleteApiBody(
+         event.preventDefault()
+         return el.click()
+       }
+-      if (!choose(highlighted, event)) {
++      const text = choose(highlighted, event)
++      if (text === undefined) {
+         return event.preventDefault()
+       }
+       // A chosen suggestion submits only with `submitOnSelect`. Otherwise Enter only fills it in.
+-      if (!options().submitOnSelect || !submit(event)) {
++      if (!options().submitOnSelect || !submit(event, text)) {
+         event.preventDefault()
+       }
+       return
+diff --git a/packages/core/test/autocomplete.test.ts b/packages/core/test/autocomplete.test.ts
+index 2964d5402504a3c7d70a0c3453b66a0c088f3099..00dc0cdc58b4b015c58256e658950af2619ebc82 100644
+--- a/packages/core/test/autocomplete.test.ts
++++ b/packages/core/test/autocomplete.test.ts
+@@ -161,6 +161,38 @@ describe("autocomplete headless", () => {
+     expect(onSubmit).toHaveBeenCalledWith("Banana", expect.anything())
+   })
+ 
++  test("with submitOnSelect, a controlled field submits the chosen text before it arrives", () => {
++    const onSubmit = vi.fn()
++    const instance = autocomplete({
++      id: "a",
++      items: fruits,
++      value: "ban",
++      defaultOpen: true,
++      submitOnSelect: true,
++      onSubmit,
++    })
++    instance.api.internal.onInputKeyDown(key("ArrowDown"))
++    instance.api.internal.onInputKeyDown(key("Enter"))
++    expect(onSubmit).toHaveBeenCalledExactlyOnceWith(
++      "Banana",
++      expect.anything()
++    )
++  })
++
++  test("with submitOnSelect, a canceled choice submits the text the field kept", () => {
++    const onSubmit = vi.fn()
++    const instance = autocomplete({
++      id: "a",
++      items: fruits,
++      defaultValue: "ban",
++      submitOnSelect: true,
++      onValueChange: (_, details) => details.cancel(),
++      onSubmit,
++    })
++    instance.api.internal.press("Banana")
++    expect(onSubmit).toHaveBeenCalledWith("ban", expect.anything())
++  })
++
+   test("a pick says which suggestion it was, though two share a label", () => {
+     const onValueChange = vi.fn()
+     const instance = autocomplete({
+diff --git a/packages/react/test/autocomplete-controlled-submit.test.tsx b/packages/react/test/autocomplete-controlled-submit.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..8d9b8fd4a0ec0b9bd210ab9beec8b0dc95a51477
+--- /dev/null
++++ b/packages/react/test/autocomplete-controlled-submit.test.tsx
+@@ -0,0 +1,57 @@
++// @vitest-environment jsdom
++import * as React from "react"
++import { createRoot } from "react-dom/client"
++import { expect, test, vi } from "vitest"
++import { Autocomplete, AutocompleteInput } from "../src/autocomplete"
++
++Element.prototype.getAnimations ??= () => []
++Element.prototype.scrollIntoView ??= () => {}
++HTMLElement.prototype.showPopover ??= function () {}
++HTMLElement.prototype.hidePopover ??= function () {}
++globalThis.ResizeObserver ??= class {
++  observe() {}
++  unobserve() {}
++  disconnect() {}
++}
++
++test("pressing a suggestion with submitOnSelect submits a controlled field's chosen text", async () => {
++  const onSubmit = vi.fn()
++  const submitted = vi.fn()
++  function Search() {
++    const [value, setValue] = React.useState("chi")
++    return (
++      <form
++        onSubmit={(event) => {
++          event.preventDefault()
++          submitted(value, new FormData(event.currentTarget).get("q"))
++        }}
++      >
++        <Autocomplete
++          name="q"
++          items={["chicken soup"]}
++          value={value}
++          onValueChange={setValue}
++          defaultOpen
++          submitOnSelect
++          onSubmit={(text) => onSubmit(text)}
++        >
++          <AutocompleteInput aria-label="Search" />
++        </Autocomplete>
++      </form>
++    )
++  }
++  const root = createRoot(
++    document.body.appendChild(document.createElement("div"))
++  )
++  root.render(<Search />)
++  const option = await vi.waitFor(() => {
++    const el = document.querySelector<HTMLElement>("[role=option]")
++    expect(el).not.toBeNull()
++    return el!
++  })
++  option.click()
++  await vi.waitFor(() => expect(submitted).toHaveBeenCalled())
++  expect(onSubmit).toHaveBeenCalledWith("chicken soup")
++  expect(submitted).toHaveBeenCalledWith("chicken soup", "chicken soup")
++  root.unmount()
++})

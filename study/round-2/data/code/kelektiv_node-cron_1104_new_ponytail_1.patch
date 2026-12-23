@@ -1,0 +1,53 @@
+diff --git a/src/time.ts b/src/time.ts
+index 9a146254329cd4bcff9d703b1cae62b7220aeb07..bed2cdd08a574badcc1147b9943f36d1aa1d00ea 100644
+--- a/src/time.ts
++++ b/src/time.ts
+@@ -274,7 +274,7 @@ export class CronTime {
+ 			timeZone = start.zone.zoneName ?? start.zone.fixed;
+ 		}
+ 		// make a clone in UTC so we can manipulate it as if there were no time zones
+-		let date = DateTime.fromFormat(
++		let date: DateTime = DateTime.fromFormat(
+ 			`${start.year}-${start.month}-${start.day} ${start.hour}:${start.minute}:${start.second}`,
+ 			'yyyy-M-d H:m:s',
+ 			{
+@@ -371,13 +371,9 @@ export class CronTime {
+ 		const expectedHour = date.hour;
+ 		const expectedMinute = date.minute;
+ 
+-		date = DateTime.fromFormat(
+-			`${date.year}-${date.month}-${date.day} ${date.hour}:${date.minute}:${date.second}`,
+-			'yyyy-M-d H:m:s',
+-			{
+-				zone: timeZone
+-			}
+-		);
++		// set() resolves with the offset of start; parsing would use the zone's offset
++		// as of today, which can shift a valid time near an older offset change
++		date = start.set(date.toObject());
+ 		// january falls inside daylight saving time in the southern hemisphere,
+ 		// so the offset outside daylight saving time is the smaller of the
+ 		// january and july offsets
+diff --git a/tests/crontime.test.ts b/tests/crontime.test.ts
+index 44e843be90a10849324303f5418a5415cfd664c5..bf3ebd10f9589372b5e83cebe874b9dfdd45489a 100644
+--- a/tests/crontime.test.ts
++++ b/tests/crontime.test.ts
+@@ -574,6 +574,18 @@ describe('crontime', () => {
+ 		const nextDate = cronTime.getNextDateFrom(currentDate, 'Europe/Berlin');
+ 		expect(nextDate.toISO()).toEqual('2025-10-26T02:00:00.000+01:00');
+ 	});
++	it('should find a time before an offset change when the zone now uses another offset', () => {
++		// america/Scoresbysund went from +00:00 to -01:00 on 29 Oct 2017, 01:00,
++		// and is at -02:00 in winter since 2024
++		sinon.useFakeTimers(new Date('2026-01-15T00:00:00.000Z'));
++		const currentDate = DateTime.fromISO('2017-10-28T01:00:00.000Z');
++		const cronTime = new CronTime('59 23 * * *');
++		const nextDate = cronTime.getNextDateFrom(
++			currentDate,
++			'America/Scoresbysund'
++		);
++		expect(nextDate.toISO()).toEqual('2017-10-28T23:59:00.000+00:00');
++	});
+ 	it('Should schedule jobs inside offset changes when started exactly one month before, for monthly jobs', () => {
+ 		// there is a DST jump on March 9 at midnight
+ 		let currentDate = DateTime.fromISO('2025-02-09T00:30:00', {

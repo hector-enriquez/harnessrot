@@ -1,0 +1,111 @@
+diff --git a/.changeset/calm-ports-follow.md b/.changeset/calm-ports-follow.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cc9b0d45b4235b511d58d934224084e0074d5bf
+--- /dev/null
++++ b/.changeset/calm-ports-follow.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: complete subcommands and arguments after an `--option=value` or `-o=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..8661969e2ac0fa089f49bfc8c076238216797a3c 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -172,8 +172,13 @@ export class RootCommand extends Command {
+         const option = this.findOptionInScope(matchedCommand ?? this, arg);
+         const isBoolean = option?.isBoolean ?? false;
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if this option still needs a value and the next arg doesn't start with -
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -227,8 +232,13 @@ export class RootCommand extends Command {
+           }
+         }
+ 
+-        // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        // skip the next argument if this option still needs a value and the next arg doesn't start with -
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -278,8 +288,8 @@ export class RootCommand extends Command {
+       return true;
+     }
+ 
+-    // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    // previous argument was an option without an inline value, check if it expects one
++    if (lastPrevArg?.startsWith('-') && !lastPrevArg.includes('=')) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fee816696e8a398c24321f301fb2832ff5aace5e
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,47 @@
++import { describe, it, expect, vi, afterEach } from 'vitest';
++import { RootCommand } from '../src/t';
++
++function complete(mode: RootCommand['optionLookupMode'], args: string[]) {
++  const root = new RootCommand();
++  root.optionLookupMode = mode;
++  root
++    .command('dev', 'Start dev server')
++    .option('port', 'Specify port', (c) => c('3000', 'Dev port'), 'p')
++    .argument('entry', (c) => c('src/index.ts', 'Entry file'));
++  root
++    .command('dev build', 'Build project')
++    .argument('target', (c) => c('dist', 'Output dir'));
++
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  root.parse(args);
++  const lines = log.mock.calls.map(([line]) => String(line));
++  log.mockRestore();
++  return lines;
++}
++
++describe.each([undefined, 'parent-first', 'local'] as const)(
++  'inline option values (optionLookupMode: %s)',
++  (mode) => {
++    afterEach(() => {
++      vi.restoreAllMocks();
++    });
++
++    it.each(['--port=3000', '-p=3000', '--port='])(
++      'completes the next word after %s',
++      (option) => {
++        const build = 'build\tBuild project';
++
++        expect(complete(mode, ['dev', option, ''])).toEqual([
++          build,
++          'src/index.ts\tEntry file',
++          ':4',
++        ]);
++        expect(complete(mode, ['dev', option, 'b'])).toEqual([build, ':4']);
++        expect(complete(mode, ['dev', option, 'build', ''])).toEqual([
++          'dist\tOutput dir',
++          ':4',
++        ]);
++      }
++    );
++  }
++);

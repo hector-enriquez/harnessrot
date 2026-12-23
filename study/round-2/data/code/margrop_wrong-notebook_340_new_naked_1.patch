@@ -1,0 +1,150 @@
+diff --git a/src/__tests__/unit/markdown-renderer.test.tsx b/src/__tests__/unit/markdown-renderer.test.tsx
+index 107838e3abdb452af751a72b0a4194f43dd5f277..052644ef3690fa51107c6ab344f734b6734bcdb5 100644
+--- a/src/__tests__/unit/markdown-renderer.test.tsx
++++ b/src/__tests__/unit/markdown-renderer.test.tsx
+@@ -221,3 +221,32 @@ describe('作答横线', () => {
+         expect(lines[1]).not.toContain('writing-line');
+     });
+ });
++
++describe('题干填空', () => {
++    const render = (content: string) => renderToStaticMarkup(<MarkdownRenderer content={content} />);
++
++    it.each([
++        ['带括号', '一个平行四边形沿（____）剪开，可以得到两个（____）的三角形。所以两个（____）的三角形可以拼成一个平行四边形。'],
++        ['不带括号', '____的四边形叫做平行四边形。平行四边形的特征有____、____、____和____。伸缩门利用的就是平行四边形____的特点。'],
++        ['横线长短不一', '姓名：___，班级（_____），学号______。'],
++    ])('多处填空原样保留，中间文字不加粗：%s', (_name, content) => {
++        const html = render(content);
++        expect(html).toContain(`>${content}</p>`);
++        expect(html).not.toMatch(/<(?:strong|em)\b/);
++    });
++
++    it('填空与加粗、斜体、公式、表格混用时互不影响', () => {
++        const html = render('**注意**：（____）与 $x_1$ 之和为（____）。');
++        expect(html.match(/（____）/g)).toHaveLength(2);
++        expect(html).toContain('<strong class="font-bold">注意</strong>：');
++        expect(html).toContain('class="katex"');
++        expect(render('__重点__ 与 _斜体_')).toMatch(/<strong[^>]*>重点<\/strong> 与 <em[^>]*>斜体<\/em>/);
++        expect(render('| 甲 | 乙 |\n| --- | --- |\n| （____）和（____） | ____ |').match(/____/g)).toHaveLength(3);
++    });
++
++    it('代码、链接和已转义的下划线不受影响', () => {
++        expect(render('`a____b____`')).toContain('>a____b____</code>');
++        expect(render('[图](https://example.com/a____b____c)')).toContain('href="https://example.com/a____b____c"');
++        expect(render('（\\_\\_\\_\\_）和（\\_\\_\\_\\_）')).toContain('>（____）和（____）</p>');
++    });
++});
+diff --git a/src/__tests__/unit/markdown-utils.test.ts b/src/__tests__/unit/markdown-utils.test.ts
+index 87ee90269ab3c0d868e15607c6174d3e0dcf6921..107d5bd948b68618d1f35bce78693b1241ca6c41 100644
+--- a/src/__tests__/unit/markdown-utils.test.ts
++++ b/src/__tests__/unit/markdown-utils.test.ts
+@@ -39,4 +39,11 @@ describe('cleanMarkdown', () => {
+     it('转义的下划线还原为下划线', () => {
+         expect(cleanMarkdown('填空：\\_\\_\\_')).toBe('填空：___');
+     });
++
++    it('多处填空的下划线全部保留，不被当作加粗标记去掉', () => {
++        const text = '____的四边形叫做平行四边形，特征有____、____和（____）。';
++        expect(cleanMarkdown(text)).toBe(text);
++        expect(cleanMarkdown(text.replace(/_/g, '\\_'))).toBe(text);
++        expect(cleanMarkdown('__已知__ 条件')).toBe('已知 条件');
++    });
+ });
+diff --git a/src/components/markdown-renderer.tsx b/src/components/markdown-renderer.tsx
+index 481515a4b5f97159672526c322ece20c66af3203..41e31cecaa28a3542b47ce2b9a755b9036d958e7 100644
+--- a/src/components/markdown-renderer.tsx
++++ b/src/components/markdown-renderer.tsx
+@@ -5,6 +5,7 @@ import remarkGfm from 'remark-gfm';
+ import rehypeKatex from 'rehype-katex';
+ import 'katex/dist/katex.min.css';
+ import { prepareMarkdownMath } from '@/lib/markdown-math';
++import { remarkFillBlank } from '@/lib/remark-fill-blank';
+ 
+ /** 由下划线组成的分隔线（如 ____）：题目中的作答横线，而非 --- / *** 分隔线 */
+ function isWritingLine(source: string): boolean {
+@@ -23,7 +24,7 @@ export function MarkdownRenderer({ content, className = '' }: MarkdownRendererPr
+     return (
+         <div className={`markdown-content overflow-x-auto min-w-0 ${className}`}>
+             <ReactMarkdown
+-                remarkPlugins={[remarkMath, remarkGfm]}
++                remarkPlugins={[remarkMath, remarkGfm, remarkFillBlank]}
+                 rehypePlugins={[rehypeKatex]}
+                 components={{
+                     // 自定义样式
+diff --git a/src/lib/markdown-utils.ts b/src/lib/markdown-utils.ts
+index 4e1a057ca579be4f2930d35f46e479929c514888..c5bd17dfff5846d9533c4de55e95fa46976d73bd 100644
+--- a/src/lib/markdown-utils.ts
++++ b/src/lib/markdown-utils.ts
+@@ -1,6 +1,7 @@
+ import { remark } from 'remark';
+ import stripMarkdown from 'strip-markdown';
+ import { frontendLogger } from "@/lib/frontend-logger";
++import { remarkFillBlank } from "@/lib/remark-fill-blank";
+ 
+ /**
+  * Clean markdown content to plain text.
+@@ -16,7 +17,7 @@ export function cleanMarkdown(content: string): string {
+         let text = content.replace(/\\_/g, '_');
+ 
+         // 2. Use remark to strip markdown formatting
+-        const file = remark().use(stripMarkdown).processSync(text);
++        const file = remark().use(remarkFillBlank).use(stripMarkdown).processSync(text);
+         text = String(file);
+ 
+         // 3. Post-processing: specific cleanups for this app
+diff --git a/src/lib/remark-fill-blank.ts b/src/lib/remark-fill-blank.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..25310a5184108726ea1df0cec1eaf3aa3934b8e8
+--- /dev/null
++++ b/src/lib/remark-fill-blank.ts
+@@ -0,0 +1,49 @@
++/**
++ * remark 插件：把连续 3 个及以上的下划线当作填空横线，按原文显示。
++ * Markdown 默认会把两处填空的下划线配对成 __加粗__，导致填空消失、中间文字变粗。
++ * 在解析阶段处理（而不是提前转义文本），代码、链接、公式中的下划线不受影响；
++ * _斜体_、__加粗__ 和单独成行的 ____（作答横线）仍按原规则解析。
++ */
++
++const UNDERSCORE = 95;
++const MIN_BLANK_LENGTH = 3;
++
++type Code = number | null;
++type State = (code: Code) => State | undefined;
++
++/** micromark Effects 中用到的部分 */
++interface Effects {
++    enter(type: 'data'): unknown;
++    exit(type: 'data'): unknown;
++    consume(code: Code): void;
++}
++
++function tokenizeFillBlank(effects: Effects, ok: State, nok: State): State {
++    let length = 0;
++
++    const inside: State = (code) => {
++        if (code === UNDERSCORE) {
++            effects.consume(code);
++            length += 1;
++            return inside;
++        }
++        // 长度不足时回退，交给默认的强调语法处理
++        if (length < MIN_BLANK_LENGTH) return nok(code);
++        effects.exit('data');
++        return ok(code);
++    };
++
++    return (code) => {
++        effects.enter('data');
++        return inside(code);
++    };
++}
++
++const fillBlankSyntax = {
++    text: { [UNDERSCORE]: { name: 'fillBlank', tokenize: tokenizeFillBlank } },
++};
++
++export function remarkFillBlank(this: { data(): object }): void {
++    const data = this.data() as { micromarkExtensions?: unknown[] };
++    (data.micromarkExtensions ??= []).push(fillBlankSyntax);
++}

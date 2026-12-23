@@ -1,0 +1,89 @@
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+index 29b3a387ee43bc113317c653693d508a349d93d7..16e227000cae4342c618f734b58b0411bd384124 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+@@ -1,5 +1,5 @@
+ <script setup lang="ts">
+-import { formatRelativeTime } from "#dms-core/app/utils/formatter";
++import { formatDate, formatRelativeTime } from "#dms-core/app/utils/formatter";
+ import NotificationCard from "./NotificationCard.vue";
+ import { useNavBadges } from "#dms-ui/app/entries/composables/navigation/useNavBadges";
+ import { settleWidgetRequest } from "./widgetRequest";
+@@ -226,9 +226,18 @@ const goToNotifications = () => {
+                   )
+                 }}
+               </div>
+-              <div class="text-muted mt-1 text-[10px]">
++              <time
++                :datetime="notification.createdAt"
++                :title="
++                  formatDate(notification.createdAt, locale, {
++                    dateStyle: 'medium',
++                    timeStyle: 'short',
++                  }) ?? undefined
++                "
++                class="text-muted mt-1 block text-[10px]"
++              >
+                 {{ formatRelativeTime(notification.createdAt, t, locale) }}
+-              </div>
++              </time>
+             </template>
+ 
+             <template #meta>
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+index 067dcdcbb7fda88266346f7c28f52271471c53e7..4ba665cf5e62232ad0991a1febc247cf0453e2e2 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+@@ -1,4 +1,5 @@
+ <script setup lang="ts">
++import { formatDate } from "#dms-core/app/utils/formatter";
+ import type { UserNotification } from "../../../../../composables/notification/useNotifications";
+ import {
+   MODULE_TAG_CLASS,
+@@ -19,7 +20,7 @@ const emit = defineEmits<{
+   toggleRead: [];
+   delete: [];
+ }>();
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+ const { processI18n } = useTranslation();
+ 
+ const isUnread = computed(() => !props.notification.isRead);
+@@ -71,7 +72,18 @@ const actionLabelUi = {
+       }}
+     </template>
+     <template #meta>
+-      <time :datetime="props.notification.createdAt">{{ props.time }}</time>
++      <time
++        :datetime="props.notification.createdAt"
++        :title="
++          formatDate(props.notification.createdAt, locale, {
++            dateStyle: 'medium',
++            timeStyle: 'short',
++          }) ?? undefined
++        "
++        data-allow-mismatch
++      >
++        {{ props.time }}
++      </time>
+       <span
+         v-if="props.source"
+         :class="[SOURCE_TAG_CLASS, props.source.isModule && MODULE_TAG_CLASS]"
+diff --git a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+index df4bf3f6cc8116a53d2ae48e608f4f255d41449e..cf9173e7ebff99c2457c0568dd9939de68aacd37 100644
+--- a/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-inbox-display.test.ts
+@@ -114,6 +114,13 @@ it("lists the feed under day headings and lists it again after a change", async
+       (row) => row.querySelector("button")?.textContent,
+     ),
+   ).toEqual(["Deploy", "Invoice"]);
++  const time = container.querySelector("time")!;
++  expect(time.title).toBe(
++    new Intl.DateTimeFormat("en-GB", {
++      dateStyle: "medium",
++      timeStyle: "short",
++    }).format(new Date(time.dateTime)),
++  );
+   action(0, "mark_read");
+   await vi.waitFor(() => expect(refresh).toHaveBeenCalledTimes(1));
+   expect(authFetch).toHaveBeenCalledWith(`${BASE}/mark-read/n1`, {

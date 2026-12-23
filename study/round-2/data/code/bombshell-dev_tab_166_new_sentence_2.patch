@@ -1,0 +1,96 @@
+diff --git a/.changeset/inline-values-end.md b/.changeset/inline-values-end.md
+new file mode 100644
+index 0000000000000000000000000000000000000000..82a351466f2d5395e9bf858bce474e3db21cbe36
+--- /dev/null
++++ b/.changeset/inline-values-end.md
+@@ -0,0 +1,5 @@
++---
++'@bomb.sh/tab': patch
++---
++
++fix: complete subcommands and arguments after an `--option=value` argument
+diff --git a/src/t.ts b/src/t.ts
+index ece10013ebb2a7953f85ef5b77dfd022e3e3e7ee..77790e40c489de5ca548c87ea9dd110e7488db69 100644
+--- a/src/t.ts
++++ b/src/t.ts
+@@ -173,7 +173,12 @@ export class RootCommand extends Command {
+         const isBoolean = option?.isBoolean ?? false;
+ 
+         // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -228,7 +233,12 @@ export class RootCommand extends Command {
+         }
+ 
+         // skip the next argument if this is not a boolean option and the next arg doesn't start with -
+-        if (!isBoolean && i < args.length && !args[i].startsWith('-')) {
++        if (
++          !isBoolean &&
++          !arg.includes('=') &&
++          i < args.length &&
++          !args[i].startsWith('-')
++        ) {
+           i++;
+         }
+       } else {
+@@ -278,8 +288,8 @@ export class RootCommand extends Command {
+       return true;
+     }
+ 
+-    // previous argument was an option, check if it expects a value
+-    if (lastPrevArg?.startsWith('-')) {
++    // previous argument was an option without an inline =value, check if it expects a value
++    if (lastPrevArg?.startsWith('-') && !lastPrevArg.includes('=')) {
+       let option: Option | undefined;
+ 
+       if (this.optionLookupMode) {
+diff --git a/tests/inline-option-value.test.ts b/tests/inline-option-value.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7903e860482647c5a12fe1affa3e7de856ffd2cf
+--- /dev/null
++++ b/tests/inline-option-value.test.ts
+@@ -0,0 +1,36 @@
++import { afterEach, expect, it, vi } from 'vitest';
++import { RootCommand } from '../src/t';
++
++afterEach(() => {
++  vi.restoreAllMocks();
++});
++
++const build = 'build\tBuild project';
++const entry = 'src/index.ts\tEntry file';
++
++it.each(
++  [undefined, 'local' as const].flatMap((mode) => [
++    { mode, args: ['dev', '--port=3000', ''], expected: [build, entry] },
++    { mode, args: ['dev', '-p=3000', ''], expected: [build, entry] },
++    { mode, args: ['dev', '--port=3000', 'b'], expected: [build] },
++    {
++      mode,
++      args: ['dev', '--port=3000', 'build', ''],
++      expected: ['dist\tOutput dir'],
++    },
++  ])
++)('completes after $args (lookup mode: $mode)', ({ mode, args, expected }) => {
++  const root = new RootCommand();
++  root.optionLookupMode = mode;
++  root
++    .command('dev', 'Start dev server')
++    .option('port', 'Specify port', (complete) => complete('3000', ''), 'p')
++    .argument('entry', (complete) => complete('src/index.ts', 'Entry file'));
++  root
++    .command('dev build', 'Build project')
++    .argument('target', (complete) => complete('dist', 'Output dir'));
++
++  const log = vi.spyOn(console, 'log').mockImplementation(() => {});
++  root.parse(args);
++  expect(log.mock.calls.flat()).toEqual([...expected, ':4']);
++});

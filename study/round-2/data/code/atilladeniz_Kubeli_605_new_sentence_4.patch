@@ -1,0 +1,68 @@
+diff --git a/src/lib/hooks/__tests__/useShell.test.ts b/src/lib/hooks/__tests__/useShell.test.ts
+index 5877492b0adc8b5201e0c5707d1e824326e27f75..51dd9694bfdc0d0244f74f3efaa009d87f1bf16f 100644
+--- a/src/lib/hooks/__tests__/useShell.test.ts
++++ b/src/lib/hooks/__tests__/useShell.test.ts
+@@ -85,4 +85,25 @@ describe("useShell Closed events", () => {
+ 
+     expect(result.current.error).toBeNull();
+   });
++
++  // Regression: the old listener survived a Closed event, so every reconnect
++  // delivered each output chunk one more time.
++  it("removes the previous listener when reconnecting after a close", async () => {
++    const unlisten = jest.fn();
++    (listen as jest.Mock).mockImplementationOnce((_event, handler) => {
++      emit = handler;
++      return Promise.resolve(unlisten);
++    });
++    const result = await connected(jest.fn());
++
++    act(() => {
++      emit({ payload: { type: "Closed", data: { session_id: "s1", reason: null } } });
++    });
++    await act(async () => {
++      await result.current.connect();
++    });
++
++    expect(listen).toHaveBeenCalledTimes(2);
++    expect(unlisten).toHaveBeenCalledTimes(1);
++  });
+ });
+diff --git a/src/lib/hooks/useNodeShell.ts b/src/lib/hooks/useNodeShell.ts
+index f7428253c0eefdad3d7289235f51154e4e26efb0..97d3e2f6d4067eb8edf9b811f6f062c7c137738b 100644
+--- a/src/lib/hooks/useNodeShell.ts
++++ b/src/lib/hooks/useNodeShell.ts
+@@ -69,11 +69,10 @@ export function useNodeShell(
+     // Disconnect any existing session first
+     if (sessionIdRef.current) {
+       await nodeShellCleanup(sessionIdRef.current).catch(console.error);
+-      if (unlistenRef.current) {
+-        unlistenRef.current();
+-        unlistenRef.current = null;
+-      }
+     }
++    // Closed events clear the session ID but leave the listener registered
++    unlistenRef.current?.();
++    unlistenRef.current = null;
+ 
+     const sessionId = sessionIdOverride || `node-shell-${nodeName}-${Date.now()}`;
+     sessionIdRef.current = sessionId;
+diff --git a/src/lib/hooks/useShell.ts b/src/lib/hooks/useShell.ts
+index 431541b9cae17fee6138456a74cfe8488d3293ff..d6d85fde559333989602fbab5d84c4d83d282788 100644
+--- a/src/lib/hooks/useShell.ts
++++ b/src/lib/hooks/useShell.ts
+@@ -98,11 +98,10 @@ export function useShell(
+       // Disconnect any existing session first
+       if (sessionIdRef.current) {
+         await shellClose(sessionIdRef.current).catch(console.error);
+-        if (unlistenRef.current) {
+-          unlistenRef.current();
+-          unlistenRef.current = null;
+-        }
+       }
++      // Closed events clear the session ID but leave the listener registered
++      unlistenRef.current?.();
++      unlistenRef.current = null;
+ 
+       // Use override or generate new session ID
+       const sessionId = sessionIdOverride || `shell-${namespace}-${podName}-${Date.now()}`;

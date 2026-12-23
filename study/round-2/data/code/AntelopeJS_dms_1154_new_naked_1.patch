@@ -1,0 +1,358 @@
+diff --git a/packages/dms/frontend-vue/layers/dms-core/app/utils/formatter.ts b/packages/dms/frontend-vue/layers/dms-core/app/utils/formatter.ts
+index 523284061d0b8b0e95f9a079ca9dd0ed586dbf85..499d188bf38ddcd0eb02acb2b079b599608ac88a 100644
+--- a/packages/dms/frontend-vue/layers/dms-core/app/utils/formatter.ts
++++ b/packages/dms/frontend-vue/layers/dms-core/app/utils/formatter.ts
+@@ -27,7 +27,7 @@ type TranslateFunction = (
+ ) => string;
+ 
+ type RelativeTimeRule = {
+-  condition: (diffMs: number, targetDate: Date) => boolean;
++  condition: (diffMs: number, targetDate: Date, now: number) => boolean;
+   format: (
+     t: TranslateFunction,
+     diffMs: number,
+@@ -36,9 +36,9 @@ type RelativeTimeRule = {
+   ) => string;
+ };
+ 
+-/** Whether `date` fell yesterday, in the user's time zone. */
+-function isYesterday(date: Date): boolean {
+-  return regionalDayNumber(date) === regionalDayNumber(new Date()) - 1;
++/** Whether `date` fell on the day before `now`, in the user's time zone. */
++function isYesterday(date: Date, now: number): boolean {
++  return regionalDayNumber(date) === regionalDayNumber(new Date(now)) - 1;
+ }
+ 
+ function formatTimeHHMM(date: Date, locale: string): string {
+@@ -89,7 +89,7 @@ const RELATIVE_TIME_RULES: RelativeTimeRule[] = [
+       t("common.time.hours_ago", { count: Math.floor(diffMs / TIME_UNITS.h) }),
+   },
+   {
+-    condition: (_, targetDate) => isYesterday(targetDate),
++    condition: (_, targetDate, now) => isYesterday(targetDate, now),
+     format: (t, _, targetDate, locale) =>
+       t("common.time.yesterday_at", {
+         time: formatTimeHHMM(targetDate, locale),
+@@ -97,18 +97,24 @@ const RELATIVE_TIME_RULES: RelativeTimeRule[] = [
+   },
+ ];
+ 
++/**
++ * "just now", "5 minutes ago", "yesterday at 14:05", then the date.
++ *
++ * @param now The instant the distance is measured from; defaults to now
++ */
+ export function formatRelativeTime(
+   date: Date | string | number,
+   t: TranslateFunction,
+   locale: string = DEFAULT_LOCALE,
++  now: number = Date.now(),
+ ): string {
+   const timestamp =
+     date instanceof Date ? date.getTime() : new Date(date).getTime();
+   const targetDate = new Date(timestamp);
+-  const diffMs = Date.now() - timestamp;
++  const diffMs = now - timestamp;
+ 
+   for (const rule of RELATIVE_TIME_RULES) {
+-    if (rule.condition(diffMs, targetDate)) {
++    if (rule.condition(diffMs, targetDate, now)) {
+       return rule.format(t, diffMs, targetDate, locale);
+     }
+   }
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+index 29b3a387ee43bc113317c653693d508a349d93d7..5d8f62a0a575ebc7b4bd1dc2926ca23e96c9c2bd 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/notification/NotificationPopover.vue
+@@ -8,7 +8,10 @@ import {
+   settledRenderedBellCounts,
+   type UserNotification,
+ } from "../../../composables/notification/useNotifications";
+-import { resolveNotificationTone } from "../pages/settings/notification/notificationDisplay";
++import {
++  formatNotificationTimeTitle,
++  resolveNotificationTone,
++} from "../pages/settings/notification/notificationDisplay";
+ import { DMS_TONE_SOLID, iconWellToneOf } from "#dms-ui/app/entries/utils/tone";
+ import DmsRowSkeleton from "#dms-ui/app/entries/components/skeleton/RowSkeleton";
+ 
+@@ -227,7 +230,14 @@ const goToNotifications = () => {
+                 }}
+               </div>
+               <div class="text-muted mt-1 text-[10px]">
+-                {{ formatRelativeTime(notification.createdAt, t, locale) }}
++                <time
++                  :datetime="notification.createdAt"
++                  :title="
++                    formatNotificationTimeTitle(notification.createdAt, locale)
++                  "
++                >
++                  {{ formatRelativeTime(notification.createdAt, t, locale) }}
++                </time>
+               </div>
+             </template>
+ 
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxDisplay.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxDisplay.vue
+index 4fd3fefc474ef9b91b9a29604a5faef68ebfe871..967d2db6695ecea02c57d60f2e4bc616cf35de7c 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxDisplay.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxDisplay.vue
+@@ -1,6 +1,7 @@
+ <script setup lang="ts">
+ import { nextTick } from "vue";
+ import { formatRelativeTime } from "#dms-core/app/utils/formatter";
++import { serverRenderNow } from "#dms-core/app/entries/composables/renderNow";
+ import TableEmpty from "#dms-ui/app/entries/components/table/TableEmpty";
+ import TablePagination from "#dms-ui/app/entries/components/table/TablePagination";
+ import type { TableViewDisplayContext } from "#dms-ui/app/composables/table-view/types/display";
+@@ -38,15 +39,25 @@ const {
+   deleteNotification,
+ } = useNotifications();
+ 
+-const groups = computed(() => groupNotificationsByDay(props.context.items));
++/** The server's instant while its render hydrates, the clock's afterwards. */
++const renderNow = () => new Date(serverRenderNow() ?? Date.now());
++
++const groups = computed(() =>
++  groupNotificationsByDay(props.context.items, renderNow()),
++);
+ const isFirstLoad = computed(
+   () => props.context.loading && props.context.items.length === 0,
+ );
+ 
+-const timeOf = (notification: UserNotification) =>
+-  formatNotificationTime(notification.createdAt, locale.value, (date) =>
+-    formatRelativeTime(date, t, locale.value),
++const timeOf = (notification: UserNotification) => {
++  const now = renderNow();
++  return formatNotificationTime(
++    notification.createdAt,
++    locale.value,
++    (date) => formatRelativeTime(date, t, locale.value, now.getTime()),
++    now,
+   );
++};
+ 
+ /** A module's category tag wins; core notifications show their subject. */
+ const sourceOf = (
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+index 067dcdcbb7fda88266346f7c28f52271471c53e7..3b35d61b6b55682ddad4a4faaa412c4c16192a3f 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/NotificationInboxItem.vue
+@@ -4,6 +4,7 @@ import {
+   MODULE_TAG_CLASS,
+   type NotificationSourceTag,
+   SOURCE_TAG_CLASS,
++  formatNotificationTimeTitle,
+   resolveNotificationTone,
+ } from "./notificationDisplay";
+ 
+@@ -19,7 +20,7 @@ const emit = defineEmits<{
+   toggleRead: [];
+   delete: [];
+ }>();
+-const { t } = useI18n();
++const { t, locale } = useI18n();
+ const { processI18n } = useTranslation();
+ 
+ const isUnread = computed(() => !props.notification.isRead);
+@@ -27,6 +28,9 @@ const iconWellTone = computed(() => {
+   const tone = resolveNotificationTone(props.notification);
+   return tone === "neutral" ? "muted" : tone;
+ });
++const timeTitle = computed(() =>
++  formatNotificationTimeTitle(props.notification.createdAt, locale.value),
++);
+ const readToggleLabel = computed(() =>
+   isUnread.value
+     ? t("page.settings.notifications.mark_read")
+@@ -71,7 +75,9 @@ const actionLabelUi = {
+       }}
+     </template>
+     <template #meta>
+-      <time :datetime="props.notification.createdAt">{{ props.time }}</time>
++      <time :datetime="props.notification.createdAt" :title="timeTitle">
++        {{ props.time }}
++      </time>
+       <span
+         v-if="props.source"
+         :class="[SOURCE_TAG_CLASS, props.source.isModule && MODULE_TAG_CLASS]"
+diff --git a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
+index adb9d34f1dcbf53db60bc0f3add37e4530b489d6..aa4c0d0fab01a9f6731e7801147bc2a7b1e17ab5 100644
+--- a/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
++++ b/packages/dms/frontend-vue/layers/dms-layout/app/build/components/pages/settings/notification/notificationDisplay.ts
+@@ -1,3 +1,4 @@
++import { formatDate } from "#dms-core/app/utils/formatter";
+ import { MONO_TAG_CLASS } from "#dms-ui/app/entries/utils/monoChip";
+ import {
+   formatShortDate,
+@@ -82,6 +83,18 @@ export const formatNotificationTime = (
+   return formatShortDate(date, now, locale);
+ };
+ 
++const TIME_TITLE_FORMAT: Intl.DateTimeFormatOptions = {
++  dateStyle: "medium",
++  timeStyle: "short",
++};
++
++/** The full date and time shown on hover, as the table's date cells do. */
++export const formatNotificationTimeTitle = (
++  createdAt: string,
++  locale: string,
++): string | undefined =>
++  formatDate(createdAt, locale, TIME_TITLE_FORMAT) ?? undefined;
++
+ /**
+  * The matrix lays out from its own width (`@container/matrix` on the table),
+  * not the viewport's: the settings column at 1024px is narrower than a phone
+diff --git a/packages/dms/frontend-vue/tests/notification-inbox-hydration.test.ts b/packages/dms/frontend-vue/tests/notification-inbox-hydration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..acf6d87671c828cdf3404fa0a7bbde601310b986
+--- /dev/null
++++ b/packages/dms/frontend-vue/tests/notification-inbox-hydration.test.ts
+@@ -0,0 +1,121 @@
++/** @vitest-environment jsdom */
++/**
++ * The notifications page in a server render and in the browser hydrating it:
++ * each time carries its full date and time as `title`, and the browser
++ * measures "3 min ago" and the day groups from the server's instant, so both
++ * hydrate as written even across a minute or midnight.
++ */
++import { defineComponent, h, ref, type App } from "vue";
++import { afterEach, beforeEach, expect, it, vi } from "vitest";
++import NotificationInboxDisplay from "../layers/dms-layout/app/entries/components/pages/settings/notification/NotificationInboxDisplay";
++import {
++  browserTimeZone,
++  setReaderTimeZoneSource,
++  setRegionalPreferencesSource,
++} from "../layers/dms-core/app/utils/regional";
++import { hydrate, serverRender, stubApiData } from "./helpers/api-data-runtime";
++import { installAuthSettingsRuntime } from "./helpers/auth-settings-runtime";
++
++const CREATED_AT = "2026-10-17T21:56:30.000Z";
++const SERVER_AT = new Date("2026-10-17T21:59:29.000Z");
++const BROWSER_AT = new Date("2026-10-17T22:00:31.000Z");
++
++const locale = ref("fr-FR");
++
++const Page = defineComponent({
++  setup: () => () =>
++    h(NotificationInboxDisplay, {
++      context: {
++        items: [
++          { _id: "n1", title: "Deploy", isRead: false, createdAt: CREATED_AT },
++        ],
++        loading: false,
++        refresh: async () => {},
++      } as never,
++    }),
++});
++
++function registerStubs(app: App): void {
++  app.component(
++    "DmsEyebrowLabel",
++    defineComponent({
++      props: { label: String },
++      setup: (props) => () => h("h3", props.label),
++    }),
++  );
++  app.component(
++    "DmsListRow",
++    defineComponent({
++      setup:
++        (_, { slots }) =>
++        () =>
++          h("article", slots.meta?.()),
++    }),
++  );
++  for (const name of ["UButton", "USkeleton", "USelect", "UIcon"])
++    app.component(name, () => null);
++}
++
++async function renderOnServer() {
++  const browserWindow = globalThis.window;
++  vi.stubGlobal("window", undefined);
++  try {
++    return await serverRender(Page, registerStubs);
++  } finally {
++    vi.stubGlobal("window", browserWindow);
++  }
++}
++
++beforeEach(() => {
++  installAuthSettingsRuntime();
++  stubApiData(async () => ({ categories: [], subjects: [] }));
++  vi.stubGlobal("useComponentEvent", () => ({ sendComponentEvent: vi.fn() }));
++  vi.stubGlobal("useDmsAppConfig", () => ({ ui: {} }));
++  vi.stubGlobal("useI18n", () => ({
++    t: (key: string, params?: { count?: number }) =>
++      params?.count === undefined ? key : `${key}:${params.count}`,
++    locale,
++  }));
++  vi.stubGlobal("useTranslation", () => ({
++    processI18n: (text: string) => text,
++  }));
++  vi.stubGlobal("useToast", () => ({ add: vi.fn() }));
++  setRegionalPreferencesSource(() => ({ timeZone: "Europe/Paris" }));
++  setReaderTimeZoneSource(() => browserTimeZone());
++});
++
++afterEach(() => {
++  setRegionalPreferencesSource(() => ({}));
++  setReaderTimeZoneSource(() => null);
++  vi.useRealTimers();
++  vi.restoreAllMocks();
++  vi.unstubAllGlobals();
++});
++
++it("hydrates the times and day groups the server wrote, past midnight", async () => {
++  vi.useFakeTimers({ toFake: ["Date"], now: SERVER_AT });
++  const { html, payload } = await renderOnServer();
++  expect(html).toContain("page.settings.notifications.day_today");
++  expect(html).toContain("common.time.minutes_ago:2");
++
++  vi.setSystemTime(BROWSER_AT);
++  const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
++  const error = vi.spyOn(console, "error").mockImplementation(() => {});
++  const { app, container } = hydrate(Page, html, payload, registerStubs);
++  const mismatches = [...warn.mock.calls, ...error.mock.calls].filter((call) =>
++    /hydration/i.test(String(call[0])),
++  );
++
++  expect(mismatches).toEqual([]);
++  const time = container.querySelector("time")!;
++  expect(time.textContent).toBe("common.time.minutes_ago:2");
++  expect(time.getAttribute("datetime")).toBe(CREATED_AT);
++  expect(time.title).toBe(
++    new Intl.DateTimeFormat("fr-FR", {
++      dateStyle: "medium",
++      timeStyle: "short",
++      timeZone: "Europe/Paris",
++    }).format(new Date(CREATED_AT)),
++  );
++  app.unmount();
++});
+diff --git a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+index e995119ccf0db5a8711cea300ea2b5f9bb67d006..6eaed1f622041de0007fcb7ef5221225c8b8d80b 100644
+--- a/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
++++ b/packages/dms/frontend-vue/tests/notification-popover-errors.test.ts
+@@ -290,6 +290,20 @@ it("does not mark an already read notification again", async () => {
+   expect(notifications.markAsRead).not.toHaveBeenCalled();
+ });
+ 
++it("gives the exact date and time of a notification on hover", async () => {
++  notifications.notifications.value = [UNREAD_NOTIFICATION];
++  await mountPopover();
++  await openPopover();
++  const time = host.querySelector("time")!;
++  expect(time.getAttribute("datetime")).toBe(UNREAD_NOTIFICATION.createdAt);
++  expect(time.title).toBe(
++    new Intl.DateTimeFormat("en", {
++      dateStyle: "medium",
++      timeStyle: "short",
++    }).format(new Date(UNREAD_NOTIFICATION.createdAt)),
++  );
++});
++
+ it("keeps the page alive when the notification list is refused on open", async () => {
+   notifications.fetchNotifications.mockImplementation(forbidden);
+   await mountPopover();

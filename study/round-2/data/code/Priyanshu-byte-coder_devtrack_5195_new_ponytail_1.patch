@@ -1,0 +1,156 @@
+diff --git a/src/lib/readme-retrieval.ts b/src/lib/readme-retrieval.ts
+index 81798713bccd4cafb62e8c446812f433d8e75ba1..25d6cf4616d5dad760c761c5fa577ebcbcc1ef36 100644
+--- a/src/lib/readme-retrieval.ts
++++ b/src/lib/readme-retrieval.ts
+@@ -13,6 +13,8 @@
+  * Pure and synchronous: no network, no model call, no dependencies.
+  */
+ 
++import { decodeHtmlEntities } from "@/lib/sanitize";
++
+ /** How much of the README the route reads before choosing sections. */
+ export const README_SOURCE_CHARS = 30_000;
+ 
+@@ -20,7 +22,7 @@ export const README_SOURCE_CHARS = 30_000;
+ export const SECTION_GAP = "\n\n[...]\n\n";
+ 
+ export interface ReadmeSection {
+-  /** Heading text without the leading #s; "" for text before any heading. */
++  /** Heading text without leading #s or HTML tags; "" for text before any heading. */
+   heading: string;
+   /** The section as written, heading line included. */
+   text: string;
+@@ -37,6 +39,7 @@ export interface ReadmeExcerpt {
+ }
+ 
+ const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
++const HTML_HEADING = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*?)<\/h\1\s*>/i;
+ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ // CommonMark fences: a backtick opener's info string has no backticks, so a
+ // one-line ```npm install``` is an inline code span, not a fence. A closing
+@@ -44,10 +47,21 @@ const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
+ const FENCE_OPEN = /^ {0,3}(`{3,}(?=[^`]*$)|~{3,})/;
+ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+ 
++/** Text of a one-line HTML heading; "" when there is none (e.g. only a logo). */
++function htmlHeadingText(line: string): string {
++  // Not stripHtml: it decodes first, so "&lt;Button&gt;" would be lost as a tag.
++  return decodeHtmlEntities(
++    (HTML_HEADING.exec(line)?.[2] ?? "")
++      .replace(/<br\b[^<>]*>|&nbsp;/gi, " ")
++      .replace(/<[^<>]*>/g, "")
++  ).trim();
++}
++
+ /**
+  * Splits a README into sections at Markdown headings (`#` style, and `===` /
+- * `---` underlines). Lines inside fenced code blocks are never treated as
+- * headings, so a shell comment such as `# install deps` stays in its section.
++ * `---` underlines) and one-line HTML headings (`<h1>` to `<h6>`) with text.
++ * Lines inside fenced code blocks are never treated as headings, so a shell
++ * comment such as `# install deps` stays in its section.
+  * Fences follow CommonMark, the way GitHub renders the README.
+  */
+ export function splitReadmeSections(readme: string): ReadmeSection[] {
+@@ -80,9 +94,10 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
+     }
+ 
+     const atx = ATX_HEADING.exec(line);
+-    if (atx) {
++    const headingText = atx ? atx[2].trim() : htmlHeadingText(line);
++    if (atx || headingText) {
+       flush();
+-      heading = atx[2].trim();
++      heading = headingText;
+       buffer = [line];
+       continue;
+     }
+diff --git a/src/lib/sanitize.ts b/src/lib/sanitize.ts
+index 46ecfb09404ff66889288e95fb2d5695da90e8e6..2fe71f7c05efbb73bc61136b01bb1284c1971956 100644
+--- a/src/lib/sanitize.ts
++++ b/src/lib/sanitize.ts
+@@ -7,13 +7,16 @@ const HTML_ENTITY_MAP: Record<string, string> = {
+   "&#39;": "'",
+ };
+ 
+-export function stripHtml(value: string): string {
+-  let text = value.normalize("NFKC");
+-  // Decode entities first so entity-encoded tags are also stripped below
+-  text = text.replace(
++export function decodeHtmlEntities(value: string): string {
++  return value.replace(
+     /&(?:lt|gt|amp|quot|#x27|#39);/gi,
+     (m) => HTML_ENTITY_MAP[m.toLowerCase()] ?? m
+   );
++}
++
++export function stripHtml(value: string): string {
++  // Decode entities first so entity-encoded tags are also stripped below
++  let text = decodeHtmlEntities(value.normalize("NFKC"));
+   // Strip tags iteratively until stable — prevents nested/split tag bypass
+   let prev: string;
+   do {
+diff --git a/test/readme-retrieval.test.ts b/test/readme-retrieval.test.ts
+index e612f71de107f9b7d125f785f67151009bb0a3a9..19eaa280b80a2ccb63b32430e19ecee99b7c9cdc 100644
+--- a/test/readme-retrieval.test.ts
++++ b/test/readme-retrieval.test.ts
+@@ -96,6 +96,39 @@ describe("splitReadmeSections", () => {
+     );
+     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+   });
++
++  it("splits at one-line HTML headings", () => {
++    const sections = splitReadmeSections(
++      '<h1 align="center">Demo</h1>\nIntro\n<h2>Install</h2>\nnpm i\n## Usage\nrun it'
++    );
++    expect(sections.map((s) => s.heading)).toEqual([
++      "Demo",
++      "Install",
++      "Usage",
++    ]);
++    expect(sections[1].text).toBe("<h2>Install</h2>\nnpm i");
++  });
++
++  it.each([
++    ['<h2><a name="usage"></a>Usage</h2>', "Usage"],
++    ["  <H3 id='x'><b>Dev</b>Track</H3>  ", "DevTrack"],
++    ["<h2>Q&amp;A&nbsp;&#39;24<br/>FAQ</h2>", "Q&A '24 FAQ"],
++    ["<h2>&lt;Button&gt;</h2>", "<Button>"],
++  ])("reads the heading text of %s", (line, heading) => {
++    expect(splitReadmeSections(line)[0].heading).toBe(heading);
++  });
++
++  it.each([
++    '<h1 align="center"><img src="logo.png"></h1>',
++    "<h1>&nbsp;</h1>",
++    "```html\n<h2>Not a heading</h2>\n```",
++    "<header>Not a heading</header>",
++    "Write `<h2>Title</h2>` for a heading.",
++  ])("does not start a section at %s", (text) => {
++    const sections = splitReadmeSections(`# A\n\n${text}\n\n## B`);
++    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
++    expect(sections[0].text).toContain(text);
++  });
+ });
+ 
+ describe("tokenize", () => {
+@@ -209,6 +242,19 @@ describe("selectReadmeExcerpt", () => {
+     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+   });
+ 
++  it("finds a later section when the headings are HTML", () => {
++    const excerpt = selectReadmeExcerpt(
++      README.replace(/^## (.+)$/gm, "<h2>$1</h2>").replace(
++        "# Demo",
++        "<h1>Demo</h1>"
++      ),
++      "How do I run the tests?",
++      1000
++    );
++    expect(excerpt.strategy).toBe("ranked");
++    expect(excerpt.text).toContain("npm test");
++  });
++
+   it("still finds a later section when a one-line ```code``` span comes first", () => {
+     const readme = [
+       "# Demo",

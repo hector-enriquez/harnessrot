@@ -1,0 +1,201 @@
+diff --git a/src/lib/github-achievements.ts b/src/lib/github-achievements.ts
+index 466ccd0c49d977ea3afd74fdd73f7f9f961bb2bf..636a243e637c435bc51f844784ae6402a06e0010 100644
+--- a/src/lib/github-achievements.ts
++++ b/src/lib/github-achievements.ts
+@@ -1,7 +1,10 @@
+ import { toDatabaseJson } from "@/lib/database-json";
+ import { githubRequest } from "@/lib/github-request";
++import { decodeHtml, stripTags } from "@/lib/sanitize";
+ import { supabaseAdmin } from "@/lib/supabase";
+ 
++export { decodeHtml, stripTags };
++
+ const GITHUB_GRAPHQL_API = "https://api.github.com/graphql";
+ const GITHUB_WEB_URL = "https://github.com";
+ const ACHIEVEMENT_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+@@ -71,35 +74,6 @@ function logGitHubAchievements(
+   }
+ }
+ 
+-/**
+- * Decodes common HTML entities in a given string.
+- * @param value - The string containing HTML entities.
+- * @returns The decoded string.
+- */
+-export function decodeHtml(value: string): string {
+-  // Decode &amp; last to avoid double-decoding entity sequences like &amp;lt;
+-  return value
+-    .replace(/&quot;/g, '"')
+-    .replace(/&#39;/g, "'")
+-    .replace(/&lt;/g, "<")
+-    .replace(/&gt;/g, ">")
+-    .replace(/&amp;/g, "&");
+-}
+-
+-/**
+- * Removes all HTML tags from a string and normalizes whitespace.
+- * @param value - The HTML string.
+- * @returns The plain text string without tags.
+- */
+-export function stripTags(value: string): string {
+-  return decodeHtml(
+-    value
+-      .replace(/<[^>]+>/g, " ")
+-      .replace(/\s+/g, " ")
+-      .trim()
+-  );
+-}
+-
+ /**
+  * Converts a hyphenated slug into a capitalized title.
+  * @param slug - The achievement slug (e.g., "pull-shark").
+diff --git a/src/lib/readme-retrieval.ts b/src/lib/readme-retrieval.ts
+index 81798713bccd4cafb62e8c446812f433d8e75ba1..210ce2a2d815ebb359e4a2e637c7601a0441e671 100644
+--- a/src/lib/readme-retrieval.ts
++++ b/src/lib/readme-retrieval.ts
+@@ -13,6 +13,8 @@
+  * Pure and synchronous: no network, no model call, no dependencies.
+  */
+ 
++import { stripTags } from "@/lib/sanitize";
++
+ /** How much of the README the route reads before choosing sections. */
+ export const README_SOURCE_CHARS = 30_000;
+ 
+@@ -20,7 +22,7 @@ export const README_SOURCE_CHARS = 30_000;
+ export const SECTION_GAP = "\n\n[...]\n\n";
+ 
+ export interface ReadmeSection {
+-  /** Heading text without the leading #s; "" for text before any heading. */
++  /** Heading text without the leading #s or HTML tags; "" for text before any heading. */
+   heading: string;
+   /** The section as written, heading line included. */
+   text: string;
+@@ -37,7 +39,8 @@ export interface ReadmeExcerpt {
+ }
+ 
+ const ATX_HEADING = /^ {0,3}(#{1,6})[ \t]+(.+?)[ \t#]*$/;
+-const SETEXT_UNDERLINE = /^ {0,3}(=+|-+)[ \t]*$/;
++const HTML_HEADING = /^ {0,3}<h([1-6])(?:\s[^>]*)?>(.*?)<\/h\1\s*>/i;
++const SETEXT_UNDERLINE =/^ {0,3}(=+|-+)[ \t]*$/;
+ // CommonMark fences: a backtick opener's info string has no backticks, so a
+ // one-line ```npm install``` is an inline code span, not a fence. A closing
+ // fence is the marker alone, so ```bash inside a block does not end it.
+@@ -46,8 +49,9 @@ const FENCE_CLOSE = /^ {0,3}(`{3,}|~{3,})[ \t]*$/;
+ 
+ /**
+  * Splits a README into sections at Markdown headings (`#` style, and `===` /
+- * `---` underlines). Lines inside fenced code blocks are never treated as
+- * headings, so a shell comment such as `# install deps` stays in its section.
++ * `---` underlines) and at one-line HTML headings (`<h1>`–`<h6>`) that contain
++ * text. Lines inside fenced code blocks are never treated as headings, so a
++ * shell comment such as `# install deps` stays in its section.
+  * Fences follow CommonMark, the way GitHub renders the README.
+  */
+ export function splitReadmeSections(readme: string): ReadmeSection[] {
+@@ -80,9 +84,13 @@ export function splitReadmeSections(readme: string): ReadmeSection[] {
+     }
+ 
+     const atx = ATX_HEADING.exec(line);
+-    if (atx) {
++    const html = HTML_HEADING.exec(line)?.[2] ?? "";
++    const title = atx
++      ? atx[2].trim()
++      : stripTags(html.replace(/&nbsp;/g, " "));
++    if (atx || title) {
+       flush();
+-      heading = atx[2].trim();
++      heading = title;
+       buffer = [line];
+       continue;
+     }
+diff --git a/src/lib/sanitize.ts b/src/lib/sanitize.ts
+index 46ecfb09404ff66889288e95fb2d5695da90e8e6..408efafa9327aefa527fbc83bc9e6204972790bf 100644
+--- a/src/lib/sanitize.ts
++++ b/src/lib/sanitize.ts
+@@ -23,6 +23,35 @@ export function stripHtml(value: string): string {
+   return text.trim();
+ }
+ 
++/**
++ * Decodes common HTML entities in a given string.
++ * @param value - The string containing HTML entities.
++ * @returns The decoded string.
++ */
++export function decodeHtml(value: string): string {
++  // Decode &amp; last to avoid double-decoding entity sequences like &amp;lt;
++  return value
++    .replace(/&quot;/g, '"')
++    .replace(/&#39;/g, "'")
++    .replace(/&lt;/g, "<")
++    .replace(/&gt;/g, ">")
++    .replace(/&amp;/g, "&");
++}
++
++/**
++ * Removes all HTML tags from a string and normalizes whitespace.
++ * @param value - The HTML string.
++ * @returns The plain text string without tags.
++ */
++export function stripTags(value: string): string {
++  return decodeHtml(
++    value
++      .replace(/<[^>]+>/g, " ")
++      .replace(/\s+/g, " ")
++      .trim()
++  );
++}
++
+ export interface ValidationResult {
+   ok: boolean;
+   value: string;
+diff --git a/test/readme-retrieval.test.ts b/test/readme-retrieval.test.ts
+index e612f71de107f9b7d125f785f67151009bb0a3a9..5b1b992683ce90952e4ecfcaac8f93d78a53ac83 100644
+--- a/test/readme-retrieval.test.ts
++++ b/test/readme-retrieval.test.ts
+@@ -96,6 +96,27 @@ describe("splitReadmeSections", () => {
+     );
+     expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
+   });
++
++  it.each([
++    ['<h1 align="center">Demo</h1>', "Demo"],
++    ['<h2><a name="usage"></a>Usage</h2>', "Usage"],
++    ["<H3>Q&amp;A&nbsp;&lt;Button&gt;</H3>", "Q&A <Button>"],
++  ])("starts a section at the HTML heading %s", (line, heading) => {
++    const sections = splitReadmeSections(`Badges\n${line}\nBody`);
++    expect(sections.map((s) => s.heading)).toEqual(["", heading]);
++    expect(sections[1].text).toBe(`${line}\nBody`);
++  });
++
++  it.each([
++    '<h1><img src="logo.png" alt="Logo"></h1>',
++    "<h1>&nbsp;</h1>",
++    "<header>Demo</header>",
++    "```html\n<h2>Example</h2>\n```",
++  ])("does not start a section at %s", (html) => {
++    const sections = splitReadmeSections(`# A\n\n${html}\n\n## B`);
++    expect(sections.map((s) => s.heading)).toEqual(["A", "B"]);
++    expect(sections[0].text).toContain(html);
++  });
+ });
+ 
+ describe("tokenize", () => {
+@@ -209,6 +230,17 @@ describe("selectReadmeExcerpt", () => {
+     expect(excerpt.text.length).toBeLessThanOrEqual(1000);
+   });
+ 
++  it("finds a later section when the README uses HTML headings", () => {
++    const readme = README.replace(/^## (.+)$/gm, "<h2>$1</h2>");
++    const excerpt = selectReadmeExcerpt(
++      readme,
++      "How do I run the tests?",
++      1000
++    );
++    expect(excerpt.strategy).toBe("ranked");
++    expect(excerpt.text).toContain("npm test");
++  });
++
+   it("still finds a later section when a one-line ```code``` span comes first", () => {
+     const readme = [
+       "# Demo",
