@@ -2,6 +2,8 @@
 
 **Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 17.
 
+> A [second round](round-2/README.md) is planned: ponytail against one sentence, saving the code this time.
+
 ## Result
 
 **Ponytail still cuts source lines on Claude Opus 5.6: 43% fewer, at 17% lower cost. It solved 42 of 48 runs, against 46 of 48 without it. That gap may be chance, and this study cannot rule out that it is real.**

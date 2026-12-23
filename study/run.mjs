@@ -1,4 +1,5 @@
 // node study/run.mjs plan | pilot | full | report   (pilot and full spend money and need --paid --max-budget <usd>)
+// The second round uses --config study/round-2/config.json, and its report is study/round-2/report.mjs.
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parseArgs } from "node:util";
@@ -7,16 +8,21 @@ import { affordable, analyze, cell } from "./stats.mjs";
 import { runAgent } from "./agent.mjs";
 import { CAPS, statusOf } from "./status.mjs";
 import { lostConnection, watchNetwork } from "./network.mjs";
+import { patchName, patchOf } from "./patch.mjs";
 
 const HERE = import.meta.dirname;
 const { values: opt, positionals: [mode = "plan"] } = parseArgs({ allowPositionals: true, options: {
-  paid: { type: "boolean" }, "max-budget": { type: "string" }, concurrency: { type: "string", default: "4" }, out: { type: "string" }, balance: { type: "string" },
+  paid: { type: "boolean" }, "max-budget": { type: "string" }, concurrency: { type: "string", default: "4" }, out: { type: "string" }, balance: { type: "string" }, config: { type: "string" },
 } });
 if (!["plan", "pilot", "full", "report"].includes(mode)) fail("unknown mode: " + mode);
-const config = JSON.parse(await readFile(path.join(HERE, "config.json"), "utf8"));
+const configFile = path.resolve(opt.config ?? path.join(HERE, "config.json"));
+const config = JSON.parse(await readFile(configFile, "utf8"));
+if (config.name && !["plan", "full"].includes(mode)) fail(`${config.name} only has plan and full here. For the result: node study/${config.name}/report.mjs`);
+/** Test only: a local server that stands in for the model. Its runs never mix with real ones. */
+const fake = process.env.STUDY_FAKE_API;
 const tasks = await loadTasks();
 const design = config.designs[config.design];
-const outDir = path.resolve(opt.out ?? path.join(HERE, "results", mode === "pilot" ? "pilot-prs" : "full-prs"));
+const outDir = path.resolve(opt.out ?? path.join(HERE, "results", (config.name ?? (mode === "pilot" ? "pilot-prs" : "full-prs")) + (fake ? "-fake" : "")));
 const isPilot = path.basename(outDir).startsWith("pilot");
 const rawFile = path.join(outDir, "runs.jsonl");
 /** Earlier setups whose runs still count, because what changed cannot reach the agent or the grade. See History, item 14. */
@@ -27,8 +33,8 @@ function fail(msg) { console.error(msg); process.exit(1); }
 
 /** Same config, tasks, tools and CLI version, or the results cannot be mixed. */
 async function fingerprint() {
-  const files = ["config.json", "agent.mjs", "lib.mjs", "status.mjs"];
-  const code = await Promise.all(files.map((f) => readFile(path.join(HERE, f), "utf8")));
+  const files = [configFile, ...["agent.mjs", "lib.mjs", "status.mjs", ...(config.saveCode ? ["patch.mjs"] : [])].map((f) => path.join(HERE, f))];
+  const code = await Promise.all(files.map((f) => readFile(f, "utf8")));
   const cli = (await exec(CLAUDE, ["--version"])).stdout.trim();
   if (!cli.startsWith(config.claudeCode + " ")) fail(`needs Claude Code ${config.claudeCode}, found "${cli}". Run node study/prepare.mjs.`);
   return { cli, node: process.version, hash: sha(JSON.stringify([code, tasks, cli])) };
@@ -42,7 +48,8 @@ function plan(which = mode) {
   for (const task of chosen) for (const [era, model] of Object.entries(config.models)) for (const arm of arms) for (let r = 0; r < (pilot ? 1 : design.repeats); r++)
     runs.push({ key: [task.id, era, arm, r].join("|"), task: task.id, era, model, arm, repeat: r });
   // Shuffled so that time of day or a slow API does not favor one cell; stable across resumes.
-  return runs.sort((a, b) => (sha(config.seed + a.key) < sha(config.seed + b.key) ? -1 : 1));
+  // With byRepeat, one whole repeat ends before the next starts, so a budget that runs out leaves complete ones.
+  return runs.sort((a, b) => (config.byRepeat && a.repeat - b.repeat) || (sha(config.seed + a.key) < sha(config.seed + b.key) ? -1 : 1));
 }
 
 async function loadRuns(file = rawFile) {
@@ -53,6 +60,11 @@ async function loadRuns(file = rawFile) {
 async function loadRules() {
   const out = { naked: null };
   for (const [name, r] of Object.entries(config.rules)) {
+    if (r.text) {
+      if (!out[r.quoteFrom]?.includes(r.text)) fail(`${name} is not a literal quote from ${r.quoteFrom}`);
+      out[name] = r.text + "\n";
+      continue;
+    }
     const res = await fetch(`https://raw.githubusercontent.com/${r.repo}/${r.commit}/${r.path}`);
     if (!res.ok) fail(`could not download ${name}: ${res.status}`);
     const text = await res.text();
@@ -65,7 +77,7 @@ async function loadRules() {
 async function execute() {
   const budget = Number(opt["max-budget"]);
   if (!opt.paid || !(budget > 0)) fail("This spends API credits. Add --paid and --max-budget <usd>.");
-  if (!process.env.ANTHROPIC_API_KEY) fail("Set ANTHROPIC_API_KEY. A subscription login is never used.");
+  if (!fake && !process.env.ANTHROPIC_API_KEY) fail("Set ANTHROPIC_API_KEY. A subscription login is never used.");
   const concurrency = Number(opt.concurrency);
   if (!Number.isInteger(concurrency) || concurrency < 1) fail("--concurrency must be a positive integer");
   for (const id of new Set(plan().map((r) => r.task))) {
@@ -73,7 +85,7 @@ async function execute() {
   }
   const print = await fingerprint();
   const rules = await loadRules();
-  await mkdir(outDir, { recursive: true });
+  await mkdir(path.join(outDir, config.saveCode ? "code" : ""), { recursive: true });
   const previous = await loadRuns();
   if (previous.some((r) => r.hash !== print.hash && !SAME_SETUP.includes(r.hash))) fail(`${outDir} holds runs from a different setup. Use another --out.`);
   const done = new Set(previous.filter((r) => !r.infraError).map((r) => r.key));
@@ -87,9 +99,10 @@ async function execute() {
     const task = tasks.find((t) => t.id === run.task);
     const workspace = await createWorkspace(task, rules[run.arm]);
     try {
-      const a = await runAgent({ workspace, prompt: await promptFor(task), model: run.model, config, apiKey: process.env.ANTHROPIC_API_KEY });
+      const a = await runAgent({ workspace, prompt: await promptFor(task), model: run.model, config, ...(fake ? { apiKey: "fake", baseUrl: fake } : { apiKey: process.env.ANTHROPIC_API_KEY }) });
       const g = await grade(task, workspace);
       const res = a.result;
+      if (config.saveCode) await writeFile(path.join(outDir, "code", patchName(run.key)), await patchOf(task, workspace));
       // The tests can pass even when a limit cut the run, so both facts are kept.
       const ended = statusOf(a, g.testsPass), downMs = network.downBetween(startedAt, startedAt + a.durationMs);
       const lost = lostConnection(ended, String(res?.result ?? a.stderr), downMs), status = lost ? "infra_error" : ended, infraError = status === "infra_error";
@@ -98,6 +111,7 @@ async function execute() {
         // No cost reported (killed or crashed): assume the whole per-run cap, so the budget is never understated.
         usd: res?.total_cost_usd ?? config.maxUsdPerRun, usdKnown: res?.total_cost_usd !== undefined,
         turns: res?.num_turns ?? null, durationMs: a.durationMs, offlineMs: downMs, lostConnection: lost || undefined, modelUsage: res?.modelUsage ?? null,
+        answer: config.saveCode ? res?.result : undefined, // what the agent said at the end
         testOutput: status === "test_fail" ? g.output.slice(-1500) : undefined,
         error: infraError ? String(res?.result ?? a.stderr).slice(0, 300) : undefined };
     } finally { await dropWorkspace(workspace); }
@@ -176,8 +190,8 @@ async function report() {
 }
 
 if (mode === "plan") {
-  for (const d of config.designs) console.log(`${d === design ? "->" : "  "} ${d.name}: ${tasks.length * 2 * (1 + d.rules.length) * d.repeats} runs`);
-  console.log(`Pilot: ${plan("pilot").length} runs on ${config.pilot.join(", ")}`);
+  for (const d of config.designs) console.log(`${d === design ? "->" : "  "} ${d.name}: ${tasks.length * Object.keys(config.models).length * (1 + d.rules.length) * d.repeats} runs`);
+  if (config.pilot) console.log(`Pilot: ${plan("pilot").length} runs on ${config.pilot.join(", ")}`);
   console.log(`Limits per run: ${money(config.maxUsdPerRun)}, ${config.maxTurns} turns, ${config.timeoutMs / 60000} minutes`);
 } else if (mode === "report") await report();
-else { await execute(); await report(); }
+else { await execute(); if (!config.name) await report(); }
