@@ -132,7 +132,7 @@ Each group is no rules, ponytail and one sentence. Solved is out of 5 runs. Line
 
 ### Read the code
 
-[data/code](data/code) has the patch of each of the 240 runs, and [data/runs.jsonl](data/runs.jsonl) has the last message of the agent. **No person has judged that code.** If you know one of these projects, compare the three versions of one task and [tell us which one you would merge](https://github.com/hector-enriquez/harnessrot/issues/new?template=unfair-task.yml).
+[data/code](data/code) has the patch of each of the 240 runs, and [data/runs.jsonl](data/runs.jsonl) has the last message of the agent. [This guide](data/README.md) shows where to start. **No person has judged that code.** If you know one of these projects, compare the three versions of one task and [tell us which one you would merge](https://github.com/hector-enriquez/harnessrot/issues/new?template=which-version.yml).
 
 The patches quote small parts of the projects that they change, under the license of each project. Those licenses are in [tasks.json](../tasks.json).
 

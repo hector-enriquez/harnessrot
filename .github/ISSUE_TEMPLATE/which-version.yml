@@ -1,0 +1,27 @@
+name: Which version would you merge?
+description: You compared versions of the same fix from the second round.
+labels: [study]
+body:
+  - type: input
+    id: task
+    attributes:
+      label: Which task and repeat?
+      placeholder: "graphql/graphql-http#173, repeat 0"
+    validations: { required: true }
+  - type: dropdown
+    id: version
+    attributes:
+      label: Which one would you merge?
+      options: [No rules, Ponytail, One sentence, More than one, None]
+    validations: { required: true }
+  - type: textarea
+    id: why
+    attributes:
+      label: Why?
+      description: What is missing, what is too much, or what would you ask to change?
+    validations: { required: true }
+  - type: input
+    id: affiliation
+    attributes:
+      label: Do you maintain that project, or work for a company whose model or rules are measured?
+      description: You are welcome either way.

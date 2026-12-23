@@ -1,9 +1,10 @@
 cff-version: 1.2.0
-title: harnessrot
-message: If you use this project or its study, please cite it.
-type: software
+title: "harnessrot: a page of rules or one sentence? A study of ponytail on Claude Opus 5.6 and 5.5"
+message: If you use this study or its data, please cite it.
+type: dataset
 authors:
   - family-names: Enríquez
     given-names: Héctor
+date-released: 2026-12-23
 repository-code: https://github.com/hector-enriquez/harnessrot
 license: MIT
