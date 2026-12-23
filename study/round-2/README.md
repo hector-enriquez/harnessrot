@@ -75,6 +75,12 @@ Solved runs, source lines and cost are always published together.
 - There is still no neutral text of the same length. [Driftproof](https://driftproofhq.com/reports/016/) did that comparison for this file on two other models.
 - Only one model is tested, so this round says nothing about changes between models.
 
+## Earlier work on the same question
+
+Added on 2026-12-23, after the runs of this round had started. Nothing in the design changed.
+
+[Lunova](https://lunova.lk/blog/ponytail-claude-code-benchmark) already compared ponytail's file with one sentence, on Opus 5.5 and 3 tasks, with 5 runs of each. Its sentence saved nothing consistently, and ponytail wrote fewer lines of code in the three tasks. The sentence was its own wording. Ours is a quote from ponytail, on another model and 16 tasks.
+
 ## Run it
 
 ```bash
