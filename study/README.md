@@ -1,12 +1,12 @@
 # Launch study: is ponytail still worth it on Opus 5.6?
 
-**Status: finished on 2026-12-22.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 17.
+**Status: finished on 2026-12-22, Chile time.** The protocol below was fixed that same day, before any model ran on these tasks. Every change made after the first run is in [History](#history), items 12 to 17.
 
 ## Result
 
-**Ponytail still cuts code on Claude Opus 5.6: 43% fewer source lines at 17% lower cost. It solved 42 of 48 runs, against 46 of 48 without it. That gap may be chance, and this study cannot rule out that it is real.**
+**Ponytail still cuts source lines on Claude Opus 5.6: 43% fewer, at 17% lower cost. It solved 42 of 48 runs, against 46 of 48 without it. That gap may be chance, and this study cannot rule out that it is real.**
 
-The reading fixed in advance is `STILL_WORKS`: the rules cut lines on both models, with no clear difference between them. **We found no decay.** A small one could be there and not show at this size.
+The reading fixed in advance is `STILL_WORKS`: the rules cut lines on both models, with no clear difference between them. **We detected no decay.** That is not proof that there is none: the data still allow the loss of up to about half of the effect.
 
 | Change with ponytail | Opus 5.6 | Opus 5.5 |
 |---|---|---|
@@ -15,33 +15,37 @@ The reading fixed in advance is `STILL_WORKS`: the rules cut lines on both model
 | **Source lines added**, 14 tasks (97.5% interval) | -43% (-58% to -28%) | -49% (-67% to -28%) |
 | **Cost of a run** (95% interval) | -17% (-24% to -10%) | -26% (-36% to -16%) |
 | **Cost of a solved run** (95% interval, added later) | -10% (-20% to +4%) | -22% (-32% to -12%) |
-| **Turns** (95% interval) | -15% (-24% to -3%) | -22% (-33% to -9%) |
+| **Turns, as Claude Code counts them** (95% interval) | -15% (-24% to -3%) | -22% (-33% to -9%) |
+
+The -18.8 comes from the random seed that was fixed in advance. Almost any other seed gives -20.8, which is also the exact value, so read it as 21 points.
 
 The line result uses the 14 tasks that passed at least once in all four cells. `openapi-backend#1067` and `graphql-http#173` did not.
 
 ### What it shows
 
-- **Less code is a solid result on these tasks.** Ponytail cut lines in 13 of the 14 tasks on each model. On the 11 of them with some room, the cut on Opus 5.6 is 45% (27% to 62%).
+- **Fewer source lines is a solid result on these tasks.** Ponytail cut lines in 13 of the 14 tasks on each model. On the 11 of them with some room, the cut on Opus 5.6 is 45% (27% to 62%).
 - **No single task explains the cut.** Leaving out any one of the 14 tasks, it stays between 37% and 46% on Opus 5.6.
-- **Each run is also cheaper**, on both models.
+- **The average run is also cheaper**, on both models.
 
 ### What it does not show
 
-- **That ponytail is safe.** The pass rate dropped on both models, and both intervals end exactly at zero. On Opus 5.6 the drop comes from 3 tasks of 16. The data fit no drop at all, and also one of 19 points.
+- **That ponytail is safe.** The pass rate dropped on both models, and both intervals end exactly at zero. On Opus 5.6 the drop comes from 3 tasks of 16. The data fit no drop at all, and also one of 21 points. This check is also weak: when no task improves, 4 of the 16 tasks have to get worse before the interval can leave zero out.
 - **That it is cheaper per problem solved on Opus 5.6.** Failed runs cost money too. Counting them, the saving falls from 17% to 10%, and the interval includes no saving at all.
 - **That nothing decayed.** With the rules, the lines ratio is 13% higher on Opus 5.6 than on Opus 5.5, with an interval from 13% lower to 54% higher. The check on every task and every run leans more toward a weaker effect: 61% fewer lines on Opus 5.5 and 44% fewer on Opus 5.6. Its interval still includes no change, but barely. The 13% also depends on one task: without `runntime#235`, where three runs on Opus 5.5 without rules added benchmark files that count as source lines, it is 3%.
-- **That the code is better.** Fewer lines is what ponytail asks for. We did not judge quality, and we did not save the code, so nobody can judge it now. That is the biggest gap in this study.
+- **That the code is better.** Fewer lines is what ponytail asks for. Comments and blank lines count as source lines too, and ponytail asks for short comments, so part of the cut may not be code. We did not judge quality, and we did not save the code, so nobody can judge it now. That is the biggest gap in this study.
 - **That the plugin does the same.** We tested the plain rule file, on other tasks than its author, so these numbers neither confirm nor correct the author's.
 
-### It also writes fewer tests
+### It also writes fewer lines of tests
 
-With ponytail, runs added 48% fewer test lines on Opus 5.6 and 58% fewer on Opus 5.5. Every run on Opus 5.6 still added some tests. Two runs on Opus 5.5 added none.
+With ponytail, runs added 48% fewer test lines on Opus 5.6 and 58% fewer on Opus 5.5. Every run on Opus 5.6 still added some. Two runs on Opus 5.5 added none, both with ponytail and both on `dms#1154`. We counted lines, not tests, and we do not know what they cover.
+
+**Counting source and test lines together, most of what ponytail saved is test lines:** 69% on Opus 5.6 and 55% on Opus 5.5. Part of the lower cost probably comes from there.
 
 ### One failed run is the fault of a test
 
 `dms#1154` failed once, with ponytail on Opus 5.6. The issue asks for no hydration warning, and that run waited for the component to mount with Vue's `ref`. The pull request's test provides some of the functions that the app imports by itself, but not `ref`, so any solution that uses it there fails. We confirmed it after the study: the human fix fails the same way if it also waits for the mount.
 
-The run stays in the main result as a failure, because removing a task after seeing the numbers would be choosing them. Without that task the reading is still `STILL_WORKS`, with 43 and 40 of 45 runs passed on Opus 5.6 and the same 43% fewer lines. The check on every run then points to a weaker effect on Opus 5.6, just outside its interval. We chose this comparison after seeing the data, so it is a hint and not a finding.
+The run stays in the main result as a failure, because removing a task after seeing the numbers would be choosing them. Without that task the reading is still `STILL_WORKS`, with 43 and 40 of 45 runs passed on Opus 5.6 and the same 43% fewer lines. The check on every run then points to a weaker effect on Opus 5.6: its interval just leaves out no change. We chose this comparison after seeing the data, so it is a hint and not a finding.
 
 The other failures:
 
@@ -56,12 +60,16 @@ The other failures:
 
 | | Passed | Source lines added | Source lines removed | Test lines added | Cost | Turns | Runs that touched other source files |
 |---|---|---|---|---|---|---|---|
-| Opus 5.6 | 46 of 48 | 38.7 | 14.4 | 81.9 | $0.66 | 25.4 | 8 |
-| Opus 5.6 with ponytail | 42 of 48 | 21.1 | 9.9 | 42.4 | $0.54 | 21.7 | 8 |
+| Opus 5.6 | 46 of 48 | 38.7 | 14.4 | 81.9 | $0.66 | 25.4 | 5 |
+| Opus 5.6 with ponytail | 42 of 48 | 21.1 | 9.9 | 42.4 | $0.54 | 21.7 | 5 |
 | Opus 5.5 | 43 of 48 | 47.2 | 13.6 | 65.1 | $0.45 | 19.6 | 3 |
-| Opus 5.5 with ponytail | 41 of 48 | 17.0 | 7.1 | 27.5 | $0.33 | 15.3 | 3 |
+| Opus 5.5 with ponytail | 41 of 48 | 17.0 | 7.1 | 27.5 | $0.33 | 15.3 | 1 |
 
-No limit cut any of the 192 runs. They cost $95.00.
+These are plain averages of all runs. The main result is different: it averages the change of each task, on passing runs of 14 tasks.
+
+No limit cut any of the 192 runs. They cost $95.00. Some runs show more than 40 turns because Claude Code adds tool calls to that number, while the limit of 40 counts requests to the model.
+
+The last column leaves out `eslint.config.js` in `runntime#235`. The pull request changes that file too, but [tasks.json](tasks.json) does not list it, so the printed report shows 8, 8, 3 and 3.
 
 <details>
 <summary><b>Result of each task</b></summary>
@@ -196,7 +204,7 @@ The pilot runs one small, one medium and one large task (16, 51 and 117 changed 
 
 ### Limits per run and size of the study
 
-- Limits per run: $2.50, 40 turns and 20 minutes. If a limit cuts a pilot run, that limit is raised before the full study.
+- Limits per run: $2.50, 40 requests to the model and 20 minutes. If a limit cuts a pilot run, that limit is raised before the full study.
 - With the pilot's average cost and 10% of the balance kept aside, the study uses the first design that fits: 3 repeats (192 runs) or 2 repeats (128). If neither fits, the protocol changes before any run that counts.
 
 ## Limits, stated in advance
@@ -240,7 +248,7 @@ There were two searches with the same criteria: one for the first 21 tasks, and 
 | Tests fail before the fix and pass after it, three times in a row | 83 | 68 |
 | Fair in our own review | 21 | 11, counting only those with `some` room |
 | Called fair by both blind reviewers | 14 | 6 |
-| Full test suite ends in the sandbox, checked after the study began | 10 | 6 |
+| Full test suite ends in the sandbox, checked after the study began. The reserve, which has little room, also comes out here | 10 | 6 |
 | **In the study** | **10** | **6** |
 
 **The study has 16 tasks and not 20.** The rule, written before the reviews, is that an unfair task is replaced, or dropped if no replacement is found. 7 of the first 20 were called unfair and 6 replacements passed. The reserve also passed, but it has little room, so it could not be used. That left 19. 3 more came out after the study began, because their full test suite never ends in the sandbox (see [History](#history), item 14).
@@ -268,7 +276,7 @@ Models of other families then judged the tasks without knowing our decisions. Ea
 | [GPT-6.3 Astra, replacements](reviews/blind-3.json) | 7 of 11 | 4 of 5 |
 | [Gemini Neon, replacements](reviews/blind-4.json) | 9 of 11 | 4 of 5 |
 
-In the second round both reviewers called the same dropped candidate fair, `zod-to-openapi#412`. It stays out: a dropped candidate does not come back because a review went well for it. The reviewers were run by hand in chats, and their names are as reported by the maintainer.
+In each round, both reviewers called one dropped candidate fair: `shipmark#23` in the first and `zod-to-openapi#412` in the second. They stay out: a dropped candidate does not come back because a review went well for it. GPT-6 Luna did not judge one of the 21 tasks, `syno#140`, which the other reviewer called unfair. The reviewers were run by hand in chats, and their names are as reported by the maintainer.
 
 Each task is pinned by commit, and the issue text by its SHA-256. No third-party code is copied here.
 
@@ -306,7 +314,7 @@ The runner reserves the per-run cap for every run in flight before starting anot
 
 ## History
 
-Items 1 to 16 happened on 2026-12-22, and items 1 to 11 came before any run on the current tasks.
+Item 1 happened on 2026-12-21 and items 2 to 16 on 2026-12-22, in Chile time (UTC-3). The times in the data are UTC. Items 1 to 11 came before any run on the current tasks.
 
 1. **First protocol:** 20 small JavaScript tasks written for this study, with pass rate as the only primary result. The code is in the [commit history](https://github.com/hector-enriquez/harnessrot/tree/01aed6f/study).
 2. **Pilot:** 18 runs, $2.20, all passed. Tasks that easy cannot show decay. The other 17 tasks were screened without rules: 34 runs, $3.72, all passed. All 20 were dropped, and none of those 52 runs counts.
@@ -321,8 +329,8 @@ Items 1 to 16 happened on 2026-12-22, and items 1 to 11 came before any run on t
 
 11. **No human fairness review.** One was planned before the pilot. It needs a person who can judge those tests in depth, and the study had nobody for it. A quick vote would only look like a check, so it was removed. Each of the 19 tasks of that moment was called fair by two models in the blind reviews. If someone shows that a task is unfair before the full study starts, it is dropped. After that, it stays in the main result, and the report also shows the result without it.
 12. **Pilot on the current tasks:** 12 runs, $3.81, $0.32 each. No limit cut a run, so none was raised. The 3 failed runs were all on `graphql-http#173`. Claude Opus 5.6 read them against the issue and the original code, and found no fault in the tests, so the task stays. At that price, 3 repeats cost about $72 and 2 repeats about $48. These runs do not count.
-13. **An internet outage during the full study.** After 11 runs, the computer lost its connection for about 6 minutes. Three runs ended with a connection error and are repeated. A fourth, `pr-agent#867` with ponytail on Opus 5.6, was running during the outage and hit the 20-minute limit. It is repeated too, because the limit cannot be blamed on the model. The other 7 were kept. Since then the runner waits while the API cannot be reached, and applies one rule to every arm: a run is repeated if it ended with a connection error, or if it hit the time limit and was offline for 30 seconds or more. Prompts, limits and grading did not change. By then the maintainer and Claude had seen the results of those 11 runs, all but one on Opus 5.6.
+13. **An internet outage during the full study.** During the first 11 runs, the computer lost its connection for about 6 minutes. Three runs ended with a connection error and are repeated. A fourth, `pr-agent#867` with ponytail on Opus 5.6, was running during the outage and hit the 20-minute limit. It is repeated too, because the limit cannot be blamed on the model. We changed the status of that record by hand, from `time_cap` to `infra_error`, and the record says so. The other 7 were kept. Since then the runner waits while the API cannot be reached, and applies one rule to every arm: a run is repeated if it ended with a connection error, or if it hit the time limit and was offline for 30 seconds or more. Prompts, limits and grading did not change. By then the maintainer and Claude had seen the results of those 11 runs, all but one on Opus 5.6.
 14. **Three tasks removed during the full study.** After 16 valid runs, the 4 runs of `pr-agent#860` and `pr-agent#867` that had time to end had all hit the 20-minute limit: both models, with and without rules. A free test with a fake model found the reason. When an agent runs the full test suite of that repository, it never ends inside the sandbox, and Claude Code waits for it. The same test on every other task found one more, `agav#1369`. Those three tasks measure our sandbox and not the rules, so they are out, and there is no replacement. This also means that the outage of item 13 was probably not what stopped `pr-agent#867`. The 12 valid runs on the other 16 tasks were kept. The only other change is that a temporary folder that cannot be deleted no longer stops the study.
 15. **Three stops for money.** After 138 valid runs the API account ran out of credit, and the study went on with a key from another account. That one reached its monthly spend limit after 166, and two attempts to resume failed before the limit was raised. The 25 runs that ended with those errors were repeated, as the rule for API errors says. Models, prompts, limits and grading did not change. The runner prints a report each time it stops, so the maintainer and Claude saw partial numbers, with 1 and 2 complete tasks. Nothing was decided from them.
 16. **A test that fails correct solutions**, found while reading the failed runs after the study ended. It is explained in [the result](#one-failed-run-is-the-fault-of-a-test). The blind reviews and our own had called that task fair. It stays in the main result, and the result without it is next to it.
-17. **Checks added on 2026-12-23, after the result.** Two AI models reviewed the study. After that we added the cost of a solved run, the checks that leave one task out, the missing placebo as a limit, and the earlier work by Driftproof, which our own searches had missed. We also corrected a sentence that said two repositories have two tasks each: since item 14, only one does. No run, measure, threshold or reading changed.
+17. **Checks added on 2026-12-23, after the result.** Two AI models reviewed the study, and a third one recomputed its numbers. After that we added the cost of a solved run, the share of test lines, the weakness of the pass rate check, the checks that leave one task out, the missing placebo as a limit, and the earlier work by Driftproof, which our own searches had missed. We also corrected a sentence that said two repositories have two tasks each: since item 14, only one does. We corrected the count of runs that touched other source files, and noted that the lower end of the pass rate comes from a lucky seed. No run, measure, threshold or reading changed.

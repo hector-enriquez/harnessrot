@@ -11,7 +11,7 @@ You do not need to write code or spend money to help. The study is finished and 
 
 | You are | What you can do | What is in it for you |
 |---|---|---|
-| **Someone who knows one of the 16 projects** | Tell us [if a task is fair](https://github.com/hector-enriquez/harnessrot/issues/new?template=unfair-task.yml). Start with the [four open questions](study/README.md#help-us-find-what-is-wrong) | Your name in the study's History, if you want it |
+| **Someone who knows one of the 15 projects** | Tell us [if a task is fair](https://github.com/hector-enriquez/harnessrot/issues/new?template=unfair-task.yml). Start with the [four open questions](study/README.md#help-us-find-what-is-wrong) | Your name in the study's History, if you want it |
 | **AI developer** or startup with API credits | [Repeat the study](https://github.com/hector-enriquez/harnessrot/issues/new?template=replication.yml) with another model, effort or rule file | A tested setup, and a place to publish the result |
 | **AI lab** or model vendor | Point out settings that treat your model unfairly. Say who you work for | Your model is measured the way you mean it to run |
 | **Rule file or skill author** | Tell us if we install or use your rules in the wrong way | Evidence of when your rules still help |

@@ -22,14 +22,15 @@
 | **Solved runs**, without and with | 46 and 42 of 48 | 43 and 41 of 48 |
 | **Source lines added** | -43% | -49% |
 | **Cost of a run** | -17% | -26% |
-| **Cost of a solved run** | -10%, may be zero | -22% |
+| **Cost of a solved run**, added after the result | -10%, may be zero | -22% |
 | **Test lines added** | -48% | -58% |
 
-- **It still does what it asks for.** The cut in lines is clear on both models, and we found no clear loss of effect on the new one.
+- **It still does what it asks for.** The cut in lines is clear on both models. We detected no loss of effect on the new one, but a large one could still be there.
+- **It also writes much less test code.** The 43% does not include tests. If you count them too, 69% of all the lines saved on Opus 5.6 are test lines.
 - **We cannot say it is safe.** Fewer runs were solved on both models. The gap may be chance, and it may be real.
 - **We cannot say the code is better.** We counted lines and ran tests. We did not judge quality, and we did not save the code.
 
-**[Read the result with its intervals and limits](study/README.md#result).** The protocol and the way to read the numbers were written before the runs.
+**[Read the result with its intervals and limits](study/README.md#result).** The protocol and the way to read the numbers were written before the runs. Three tasks were removed during them, and [the history](study/README.md#history) says why.
 
 ## Check it
 

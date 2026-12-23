@@ -113,7 +113,7 @@ This was planned as a strict schema and was not built. It is still a good list f
 
 ## The study
 
-Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? It still cuts code there, and we found no decay. The result, its limits and the protocol are in [study/README.md](study/README.md).
+Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? It still cuts source lines there: 43% fewer, at 17% lower cost per run. It solved 42 of 48 runs, against 46 without it. We detected no decay, and could have missed one. The result, its limits and the protocol are in [study/README.md](study/README.md).
 
 ## Left out on purpose
 
@@ -123,6 +123,6 @@ Is ponytail, a popular rule file, still worth it on Claude Opus 5.6? It still cu
 
 ## Stack
 
-- JavaScript modules with no dependencies and no build step, not published on npm.
+- JavaScript modules with no dependencies and no build step, not on npm: the package with that name is only a placeholder.
 - No telemetry.
 - MIT license.
