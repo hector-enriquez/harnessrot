@@ -36,9 +36,19 @@ Speed depends on the size of the logs. One heavy user's 30 days, 3,159 files and
 
 It does not claim anything about attention degradation. Traces cannot measure it.
 
-### `harnessrot decay` (API key, hard budget cap)
+### `harnessrot decay` (works for Claude Code on macOS; API key, hard budget cap)
 
 It runs tasks headless on two models, with and without the rules. Only tasks with deterministic verification count. Subscriptions are never used for automated runs; an API key is required.
+
+**Tasks come from the user's own history.** `decay init` looks for commits of the current branch that change both code and tests, are small enough for one run, and pass a check: the commit's tests fail on the code from before it, and pass twice with the real change, inside the same sandbox that grades the agent. The prompt is the commit message, and the user can edit it in `harnessrot.json`.
+
+**Before it spends anything**, it checks the tasks again if they changed, and rehearses with the real Claude Code and a fake model on the same computer: the rules must reach the model in one arm and not in the other, and the agent must be able to run the tests.
+
+**The budget is a cap for each command.** A new run starts only if the limit of every run in progress still fits. A run that reports no cost counts as its whole limit, and stays out of the cost comparison. Claude Code checks the limit of a run after each answer, so one run can pass it by a little.
+
+**Paid runs are never thrown away.** Each one is written down as soon as it is graded, and Ctrl-C lets the finished ones be graded. The same run is not paid again for another plan: today's new model can be the old one of the next comparison. A run that breaks twice after it cost money counts as not solved, and the report says so.
+
+**A result has no verdict until the plan is finished.** Stopping when the numbers look good would spoil the test. Runs are ordered so that a budget that ends early still leaves whole tasks.
 
 **The headline number is the change between models**, not the result on one model:
 
@@ -58,7 +68,7 @@ Isolation:
 - The user's own configuration, memory, skills and MCP servers are not loaded.
 - Bash runs sandboxed: no network, no writes outside the workspace, no reads from the home folder. This limits accidents; it is not a security boundary.
 
-Grading happens in a copy, after the agent has finished, with the original `package.json` and hidden tests the agent never saw.
+Grading happens in a copy, after the agent has finished, with hidden tests the agent never saw. Nothing the agent did to tests, test configuration, `package.json` or lockfiles counts.
 
 ### `harnessrot report`
 
@@ -66,25 +76,31 @@ It writes a Markdown table plus a JSON manifest that validates against `reports/
 
 ## Verdicts
 
-Intervals are 95% bootstrap intervals that resample tasks, not runs. `effect` is the pass rate without the rules minus the pass rate with them. The margin is set before running.
+Each number is the change with the rules on the new model, with a bootstrap interval that resamples tasks, not runs: 97.5% for tasks solved and lines, 95% for cost and turns, as in the launch study. The margin is set before running, 10 points unless `harnessrot.json` says otherwise. The first row that fits decides:
 
 | Verdict | Condition |
 |---|---|
-| `HARMFUL` | The whole interval is above 0: removing the rules improves the pass rate |
-| `USEFUL` | The whole interval is below 0: removing the rules hurts |
-| `SAFE_TO_REMOVE` | The interval is above `-margin`, and there are enough tasks to have seen a loss that size |
-| `NO_SIGNAL_WITH_COST` | None of the above, and the rules measurably add cost |
+| `INCONCLUSIVE` | Fewer than 10 tasks |
+| `HARMFUL` | Fewer tasks are solved with the rules: the whole interval is below 0, and at least 6 tasks changed |
+| `USEFUL` | More tasks are solved with the rules: the whole interval is above 0, and at least 6 tasks changed |
+| `SAVES` | The rules clearly cut lines of code or cost |
+| `SAFE_TO_REMOVE` | The interval of tasks solved is below the margin, and there are enough tasks to have seen a benefit that size |
+| `NO_SIGNAL_WITH_COST` | The rules clearly add cost |
 | `INCONCLUSIVE` | Anything else |
 
-The first two need at least 10 tasks.
+Why 6: with fewer tasks that changed, an exact paired test cannot reach 5%, even if all of them agree.
+
+Decay is a separate answer, and it needs both models. It is found only if the rules had a clear benefit on the old model, in tasks solved or in lines, and the loss of that benefit is clear too.
+
+`SAVES` comes with a warning when the average of tasks solved drops by more than the margin, because fewer lines do not excuse fewer solved tasks.
 
 **Why `SAFE_TO_REMOVE` needs a task minimum.** If every task ties, the bootstrap interval collapses to `[0, 0]`, which looks like proof with only 3 tasks. It is not: with zero losses in N tasks, a loss rate of `1 - 0.025^(1/N)` is still compatible with the data. That is 17% for 20 tasks. A 10-point margin needs at least 36 tasks.
 
 ## Repository layout
 
 ```
-study/      the launch study: tasks, isolated runner, statistics. It will become `decay`.
-bin/, core/ the command line and the audit
+study/      the launch study: tasks, isolated runner, statistics. Frozen, so that it can be reproduced
+bin/, core/ the command line, `audit` and `decay`
 adapters/   one folder per agent (claude-code first; codex next; community: gemini-cli, opencode, cursor)
 pricing/    versioned price tables: input, output, cache write (5m and 1h), cache read
 reports/    community decay reports per model jump, to be validated by schema in CI

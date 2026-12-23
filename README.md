@@ -13,9 +13,9 @@
   <a href="CONTRIBUTING.md">Contribute</a>
 </p>
 
-> **Status: early.** `audit` works for Claude Code, from a copy of this repository. `decay`, the command that measures if a rule still helps, does not exist yet, and the launch study has no results yet.
+> **Status: early.** `audit` and a first version of `decay` work for Claude Code, from a copy of this repository. `decay` only works on macOS for now. The launch study has no results yet.
 
-Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot will measure which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
+Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot measures which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
 
 The idea is not tied to one vendor. Any coding agent that reads rules has this problem each time its model changes.
 
@@ -35,7 +35,7 @@ A rule that never helped has not decayed. A rule that helped the old model and d
   <img src="assets/how-it-works-light.svg" alt="The same tasks run on the old and the new model, with and without rules. The comparison shows whether the rules still help, stopped helping or get in the way." width="800">
 </picture>
 
-The first version will measure each rule file as a whole. Testing it section by section comes later.
+This version measures each rule file as a whole. Testing it section by section comes later.
 
 ## First study: do popular rule files age?
 
@@ -50,7 +50,7 @@ The first version will measure each rule file as a whole. Testing it section by 
 
 | Agent | Status |
 |---|---|
-| Claude Code | `audit` works |
+| Claude Code | `audit` works. `decay` works on macOS |
 | Codex | Next |
 | Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Not started. [Tell us how yours works](adapters/README.md) |
 
@@ -85,7 +85,50 @@ Skills never used in 30 days: 31 of 40
 - **An estimate.** Costs use API list prices and your real cache use. A subscription does not bill them.
 - **Not a verdict.** It finds what to test. It cannot tell if a rule helps.
 
-Planned, and not working yet: `harnessrot decay --margin 10 --max-budget 5`, which needs an API key.
+### Test if a rule file still helps
+
+`decay` takes past commits of your own repository as tasks. The agent gets the code from before a commit and its message, and the tests of that commit grade the result. Each task runs on your old and your new model, with and without the rule file.
+
+Run it inside your repository. Only the last command costs money:
+
+```bash
+node ../harnessrot/bin/harnessrot.js decay init
+```
+
+```bash
+node ../harnessrot/bin/harnessrot.js decay
+```
+
+```bash
+node ../harnessrot/bin/harnessrot.js decay --max-budget 20
+```
+
+1. **`decay init`** looks for commits that change code and tests, checks that each one can work as a task, and writes `harnessrot.json`. Read the prompts in it: a commit message that says too little makes a useless task.
+2. **`decay`** shows the plan, what it could cost and the results so far.
+3. **`decay --max-budget 20`** runs it, and stops when one more run could pass 20 dollars. The same command continues where it stopped. It needs `ANTHROPIC_API_KEY`: a subscription is never used.
+
+An example with made-up numbers:
+
+```text
+The rules help. (USEFUL, on claude-opus-5-6)
+  More tasks are solved with them. Keep them.
+
+claude-opus-5-6  what changes with the rules
+  tasks solved   +25 pts  (+8 pts to +42 pts)   58% without, 83% with
+  lines of code    -4%  (-19% to +12%)   on 9 tasks solved in every case
+  cost            +11%  (-2% to +25%)
+  turns            +6%  (-5% to +18%)
+```
+
+What to know before you spend:
+
+- **It is not cheap.** A verdict needs at least 10 tasks. On two models that is 40 runs, about $20 at the average cost of our own runs. Yours can be very different. To pay half, delete `"old"` from `"models"`: you learn if the rules help your new model, not if they decayed.
+- **Small effects stay unseen.** Ten tasks only show large ones. "No clear answer" is a common and honest result.
+- **Your code goes to the Claude API**, as when you use Claude Code. Nothing goes anywhere else.
+- **It runs code that a model wrote.** No network, no access to your home folder and no writes outside a temporary copy. This limits accidents; [it is not a security boundary](SECURITY.md#before-you-run-decay).
+- **It tests one file, alone.** Your other rules, skills, hooks and MCP servers are off in every run.
+- **Tests that use a fixed port** can collide, because three agents work at the same time. Add `"concurrency": 1` to `harnessrot.json`.
+- **Tried with** JavaScript and TypeScript projects that use Node's test runner or Vitest. For anything else, set the commands: `decay init --test "python3 -m pytest {files}" --setup ""`.
 
 ## What it is not
 

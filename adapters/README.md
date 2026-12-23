@@ -8,7 +8,7 @@ An adapter teaches harnessrot one coding agent. Each one lives in its own folder
 
 | Agent | Rules and logs | Headless runs |
 |---|---|---|
-| [Claude Code](claude-code) | Works, used by `audit` | Only in the [launch study](../study/README.md) |
+| [Claude Code](claude-code) | Works, used by `audit` | Works on macOS, used by `decay` |
 | Codex | Next | Not started |
 
 The interface is not final: the second adapter will show what has to change. Use another agent, such as Antigravity, Grok, Cursor, OpenCode or Gemini CLI? [Tell us how it works](https://github.com/hector-enriquez/harnessrot/issues/new?template=adapter.yml) before writing code.

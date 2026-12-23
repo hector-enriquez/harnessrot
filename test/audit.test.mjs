@@ -93,5 +93,5 @@ test("the command separates rules by the date of the model, and --redact hides n
 test("no logs, a wrong folder and wrong options", () => {
   mkdirSync(path.join(root, "empty"));
   assert.match(cli("audit", "--dir", path.join(root, "empty")), /No Claude Code sessions/);
-  for (const bad of [["audit", "--dir", path.join(root, "nope")], ["audit", "--days", "0"], ["decay"], ["audit", "--nope"]]) assert.throws(() => cli(...bad), (e) => e.status === 1);
+  for (const bad of [["audit", "--dir", path.join(root, "nope")], ["audit", "--days", "0"], ["audit", "--nope"]]) assert.throws(() => cli(...bad), (e) => e.status === 1);
 });
