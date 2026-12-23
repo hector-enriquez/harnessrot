@@ -1,0 +1,20 @@
+{
+  "name": "round-2",
+  "models": {"new": "claude-opus-5-6"},
+  "rules": {
+    "ponytail": {"repo": "DietrichGebert/ponytail", "path": "AGENTS.md", "commit": "c01848810e995f356b91dfcf5d1d24fa8c5dda67", "sha256": "b98b15e1d683ee205e124b52b8d330128593f4a87b545cf8185e2712cd1bb25f"},
+    "sentence": {"quoteFrom": "ponytail", "text": "You solve the whole problem with the least new code."}
+  },
+  "claudeCode": "2.1.355",
+  "effort": "high",
+  "maxTurns": 40,
+  "maxUsdPerRun": 2.5,
+  "timeoutMs": 1200000,
+  "seed": 20261223,
+  "level": 0.975,
+  "sameSize": 0.2,
+  "byRepeat": true,
+  "saveCode": true,
+  "designs": [{"name": "up to 5 repeats", "rules": ["ponytail", "sentence"], "repeats": 5}],
+  "design": 0
+}
