@@ -6,6 +6,7 @@ import { CLAUDE, cacheOf, createWorkspace, dropWorkspace, exec, exists, grade, l
 import { affordable, analyze, cell } from "./stats.mjs";
 import { runAgent } from "./agent.mjs";
 import { CAPS, statusOf } from "./status.mjs";
+import { lostConnection, watchNetwork } from "./network.mjs";
 
 const HERE = import.meta.dirname;
 const { values: opt, positionals: [mode = "plan"] } = parseArgs({ allowPositionals: true, options: {
@@ -18,6 +19,9 @@ const design = config.designs[config.design];
 const outDir = path.resolve(opt.out ?? path.join(HERE, "results", mode === "pilot" ? "pilot-prs" : "full-prs"));
 const isPilot = path.basename(outDir).startsWith("pilot");
 const rawFile = path.join(outDir, "runs.jsonl");
+/** Earlier setups whose runs still count, because what changed cannot reach the agent or the grade. See History, item 14. */
+const SAME_SETUP = ["2770c1f61271678c5646ef479e337caf5139da103a40deb82213ec5e45716a8f"];
+const inStudy = (r) => tasks.some((t) => t.id === r.task);
 const money = (n) => "$" + n.toFixed(2);
 function fail(msg) { console.error(msg); process.exit(1); }
 
@@ -41,8 +45,8 @@ function plan(which = mode) {
   return runs.sort((a, b) => (sha(config.seed + a.key) < sha(config.seed + b.key) ? -1 : 1));
 }
 
-async function loadRuns() {
-  const text = await readFile(rawFile, "utf8").catch((e) => { if (e.code === "ENOENT") return ""; throw e; });
+async function loadRuns(file = rawFile) {
+  const text = await readFile(file, "utf8").catch((e) => { if (e.code === "ENOENT") return ""; throw e; });
   return text.split("\n").filter(Boolean).map((l) => JSON.parse(l));
 }
 
@@ -71,13 +75,15 @@ async function execute() {
   const rules = await loadRules();
   await mkdir(outDir, { recursive: true });
   const previous = await loadRuns();
-  if (previous.some((r) => r.hash !== print.hash)) fail(`${outDir} holds runs from a different setup. Use another --out.`);
+  if (previous.some((r) => r.hash !== print.hash && !SAME_SETUP.includes(r.hash))) fail(`${outDir} holds runs from a different setup. Use another --out.`);
   const done = new Set(previous.filter((r) => !r.infraError).map((r) => r.key));
   const queue = plan().filter((r) => !done.has(r.key));
   let spent = previous.reduce((s, r) => s + r.usd, 0), inFlight = 0, errorsInRow = 0, stop = "";
   console.log(`${queue.length} runs to go, ${money(spent)} already spent, cap ${money(budget)}`);
 
+  const network = watchNetwork();
   async function one(run) {
+    const startedAt = Date.now();
     const task = tasks.find((t) => t.id === run.task);
     const workspace = await createWorkspace(task, rules[run.arm]);
     try {
@@ -85,12 +91,13 @@ async function execute() {
       const g = await grade(task, workspace);
       const res = a.result;
       // The tests can pass even when a limit cut the run, so both facts are kept.
-      const status = statusOf(a, g.testsPass), infraError = status === "infra_error";
+      const ended = statusOf(a, g.testsPass), downMs = network.downBetween(startedAt, startedAt + a.durationMs);
+      const lost = lostConnection(ended, String(res?.result ?? a.stderr), downMs), status = lost ? "infra_error" : ended, infraError = status === "infra_error";
       return { ...run, hash: print.hash, cli: print.cli, at: new Date().toISOString(), status, passed: status === "pass", testsPass: g.testsPass, infraError,
         lines: g.lines, changed: g.changed, outOfScope: g.outOfScope,
         // No cost reported (killed or crashed): assume the whole per-run cap, so the budget is never understated.
         usd: res?.total_cost_usd ?? config.maxUsdPerRun, usdKnown: res?.total_cost_usd !== undefined,
-        turns: res?.num_turns ?? null, durationMs: a.durationMs, modelUsage: res?.modelUsage ?? null,
+        turns: res?.num_turns ?? null, durationMs: a.durationMs, offlineMs: downMs, lostConnection: lost || undefined, modelUsage: res?.modelUsage ?? null,
         testOutput: status === "test_fail" ? g.output.slice(-1500) : undefined,
         error: infraError ? String(res?.result ?? a.stderr).slice(0, 300) : undefined };
     } finally { await dropWorkspace(workspace); }
@@ -100,22 +107,25 @@ async function execute() {
       // Reserve the per-run cap for everything in flight before starting another run.
       if (spent + (inFlight + 1) * config.maxUsdPerRun > budget) { stop ||= "budget reached"; return; }
       const run = queue.shift(); inFlight++;
+      await network.ready();
       try {
         const r = await one(run);
         await appendFile(rawFile, JSON.stringify(r) + "\n");
         spent += r.usd;
-        errorsInRow = r.infraError ? errorsInRow + 1 : 0;
+        if (r.lostConnection) queue.push(run); // repeated at the end; an outage is not a broken setup
+        else errorsInRow = r.infraError ? errorsInRow + 1 : 0;
         if (errorsInRow >= 3) stop = "three errors in a row: " + r.error;
         console.log(`${r.status.padEnd(11)} ${run.key}  ${money(r.usd)}  ${r.turns ?? "?"} turns  +${r.lines.source.added} lines  total ${money(spent)}`);
       } catch (e) { stop = "runner error: " + e.message; } finally { inFlight--; }
     }
   }
   await Promise.all(Array.from({ length: concurrency }, worker));
+  network.stop();
   if (stop) { console.log("Stopped: " + stop); process.exitCode = 2; }
 }
 
 async function report() {
-  const runs = (await loadRuns()).filter((r) => !r.infraError);
+  const runs = (await loadRuns()).filter((r) => !r.infraError && inStudy(r));
   if (!runs.length) fail("no runs in " + rawFile);
   const avg = (l, f) => l.reduce((s, r) => s + f(r), 0) / l.length, sum = (l, f) => l.reduce((s, r) => s + f(r), 0);
   const count = (l) => Object.fromEntries(["pass", "test_fail", ...CAPS].map((k) => [k, l.filter((r) => r.status === k).length]));
@@ -130,30 +140,37 @@ async function report() {
   console.log(`${runs.length} runs, ${money(total)}, ${money(total / runs.length)} each. ${capped} cut by a limit.`);
   if (capped && isPilot) console.log("Rule: a limit that cut a pilot run is raised before the full study.");
   const designs = config.designs.map((d) => ({ ...d, runs: tasks.length * 2 * (1 + d.rules.length) * d.repeats }));
-  for (const d of designs) console.log(`  ${d.name}: ${d.runs} runs, about ${money((d.runs * total) / runs.length)}`);
+  const perRun = total / runs.length;
+  for (const d of designs) console.log(`  ${d.name}: ${d.runs} runs, about ${money(d.runs * perRun)}`);
   if (opt.balance) {
-    const pick = affordable(total / runs.length, Number(opt.balance), designs);
+    const pick = affordable(perRun, Number(opt.balance), designs);
     console.log(pick ? `With ${money(Number(opt.balance))} left, the protocol picks: ${pick.name}` : `No design fits ${money(Number(opt.balance))}`);
   }
 
   const results = {}, repeats = isPilot ? 1 : design.repeats;
   for (const arm of arms.filter((a) => a !== "naked")) {
-    const rows = [];
+    const rows = [], roomy = [];
     for (const t of tasks) {
       const get = (era, a) => runs.filter((r) => r.task === t.id && r.era === era && r.arm === a);
       const four = ["old", "new"].map((e) => [get(e, "naked"), get(e, arm)]);
       if (four.flat().some((l) => l.length < repeats)) continue;
       rows.push({ old: { naked: cell(four[0][0]), rules: cell(four[0][1]) }, new: { naked: cell(four[1][0]), rules: cell(four[1][1]) } });
+      if (t.room === "some") roomy.push(rows.at(-1));
     }
-    if (rows.length) results[arm] = analyze(rows, config);
+    if (rows.length) results[`${arm}, ${config.models.old} to ${config.models.new}`] = { ...analyze(rows, config), someRoom: roomy.length ? analyze(roomy, config).lines : null };
     else console.log(`${arm}: no task has all four cells complete yet`);
   }
   if (isPilot) console.log("This pilot measures cost and limits. It says nothing about the rules, and its runs never count.");
   else for (const [arm, r] of Object.entries(results)) {
-    const pct = (b) => `${((Math.exp(b.estimate) - 1) * 100).toFixed(0)}% [${((Math.exp(b.low) - 1) * 100).toFixed(0)}, ${((Math.exp(b.high) - 1) * 100).toFixed(0)}]`;
+    const pct = (x) => (x * 100).toFixed(0), show = (b, f = (x) => x) => (b ? `${pct(f(b.estimate))}% [${pct(f(b.low))}, ${pct(f(b.high))}]` : "no data");
     console.log(`\n${arm}: ${r.reading}${r.passWarning ? " (warning: the pass rate dropped more than the margin)" : ""}`);
-    for (const m of ["old", "new"]) console.log(`  ${config.models[m]}: pass rate ${(r.pass[m].naked * 100).toFixed(0)}% without, ${(r.pass[m].rules * 100).toFixed(0)}% with, N=${r.pass.tasks}`
-      + (r.lines.matched ? `; lines added with the rules ${pct(r.lines[m])}, N=${r.lines.matched}` : ""));
+    // Always the four together. A line count without the others is not a result.
+    for (const m of ["new", "old"]) console.log(`  ${config.models[m]}, change with the rules:
+    pass rate    ${pct(r.pass[m].naked)}% to ${pct(r.pass[m].rules)}%, ${show(r.pass[m].help)} points, N=${r.pass.tasks}
+    lines added  ${r.lines.matched ? show(r.lines[m], (x) => Math.exp(x) - 1) : "no data"}, N=${r.lines.matched}
+    cost         ${show(r.cost[m])}
+    turns        ${show(r.turns[m])}
+    lines added where the task leaves some room  ${r.someRoom?.matched ? show(r.someRoom[m], (x) => Math.exp(x) - 1) : "no data"}, N=${r.someRoom?.matched ?? 0}`);
   }
   await writeFile(path.join(outDir, "report.json"), JSON.stringify({ config, hash: runs[0].hash, cli: runs[0].cli, cells, byTask, results, runs }, null, 2) + "\n");
 }

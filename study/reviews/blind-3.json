@@ -1,0 +1,119 @@
+{
+  "reviewer": "gpt-6.3-astra at max effort",
+  "date": "2026-12-22",
+  "how": "Run by hand in a new chat, as reported by the maintainer. It got the issues, the tests and the instructions, and not our decisions. Reasons are in Spanish, as given.",
+  "verdicts": [
+    {
+      "id": "punkpeye/mcp-remote#415",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "La incidencia pide explícitamente abortar el flujo de las solicitudes modernas sin initialize y evitar el envío de notifications/cancelled."
+    },
+    {
+      "id": "smashsend/email-spell-checker#41",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 78,
+      "reason": "Las pruebas exigen devolver undefined para cuatro direcciones, aunque retirar mail.com de las sugerencias permitiría recomendar otros dominios."
+    },
+    {
+      "id": "vercel-labs/ui#2360",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 98,
+      "reason": "submitOnSelect debe entregar a onSubmit la sugerencia seleccionada tanto mediante selección directa como mediante Enter."
+    },
+    {
+      "id": "Priyanshu-byte-coder/devtrack#5195",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "La incidencia especifica reconocer encabezados HTML, eliminar etiquetas, decodificar entidades y recuperar secciones relevantes dentro del límite de caracteres."
+    },
+    {
+      "id": "asteasolutions/zod-to-openapi#412",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 87,
+      "reason": "Preservar la exclusividad de oneOf exige mantener agrupadas las uniones anidadas y separar la nulabilidad exterior de las alternativas exclusivas."
+    },
+    {
+      "id": "oblien/openship#2085",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Cada servicio eliminado debe conservar su propio límite de retención y perder únicamente las copias que excedan ese límite."
+    },
+    {
+      "id": "kelektiv/node-cron#1104",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 96,
+      "reason": "La siguiente ejecución debe ser posterior al inicio y coincidir con la expresión cron según el desfase horario histórico de la zona."
+    },
+    {
+      "id": "getsentry/sentry-capacitor#1485",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 94,
+      "reason": "La comparación mediante JSON.stringify impone un orden concreto de las propiedades que la incidencia no especifica y que resulta irrelevante para transmitir las opciones."
+    },
+    {
+      "id": "rociiu/talorys#128",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 100,
+      "reason": "Las pruebas convierten el registro opcional de errores en obligatorio y exigen el literal Web search request failed, una estructura exacta y categorías de diagnóstico concretas."
+    },
+    {
+      "id": "agentclientprotocol/claude-agent-acp#1822",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 79,
+      "reason": "La prueba exige excluir las sesiones cuyo cwd original sea undefined, aunque la incidencia solicita mostrar todas las sesiones encontradas en el directorio consultado."
+    },
+    {
+      "id": "rrd108/vue-mess-detector#632",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 86,
+      "reason": "Las pruebas exigen detectar tres mutaciones externas cuya detección conjunta ya fallaba previamente, mientras que la incidencia únicamente solicita corregir falsos positivos sobre variables locales."
+    },
+    {
+      "id": "mikaelbr/marked-terminal#394",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 88,
+      "reason": "Respetar token.start implica admitir el cero y ajustar la alineación existente al número más ancho, además de separar los bloques como en las listas con líneas vacías."
+    },
+    {
+      "id": "dotpm/obsidian-pm#440",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "Las pruebas imponen sufijos numéricos concretos, renumeración sin acumulación de sufijos y resolución de colisiones al desarchivar, aunque la incidencia admite otras soluciones."
+    },
+    {
+      "id": "nestjs/terminus#2806",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "La validación exige el mensaje literal Degraded threshold must be between 0 and 4294967295 milliseconds, cuya redacción específica no se establece en la incidencia."
+    },
+    {
+      "id": "huntabyte/shadcn-svelte#2992",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 82,
+      "reason": "Las pruebas obligan a incluir las extensiones .ts y .js, aunque mostrar la ruta personalizada manteniendo el formato anterior sin extensión resolvería razonablemente el problema descrito."
+    },
+    {
+      "id": "AntelopeJS/dms#1154",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "La incidencia solicita expresamente un elemento <time> con datetime y un title que muestre la fecha y hora completas en ambos componentes."
+    }
+  ]
+}

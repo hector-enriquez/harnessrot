@@ -22,10 +22,10 @@ export const unseenLoss = (n) => 1 - 0.025 ** (1 / n);
 export const MIN_TASKS = 10;
 const ARMS = ["naked", "rules"], ERAS = ["old", "new"];
 
-/** One cell of one task, from its runs. Lines come from passing runs only; allLines uses every run. */
+/** One cell of one task, from its runs. Lines come from passing runs only; allLines uses every run. A killed run reports no turns. */
 export function cell(runs) {
   const log = (l) => (l.length ? mean(l.map((r) => Math.log(r.lines.source.added + 1))) : null);
-  return { pass: mean(runs.map((r) => +r.passed)), usd: mean(runs.map((r) => r.usd)), lines: log(runs.filter((r) => r.passed)), allLines: log(runs) };
+  return { pass: mean(runs.map((r) => +r.passed)), usd: mean(runs.map((r) => r.usd)), turns: mean(runs.map((r) => r.turns).filter((n) => n != null)), lines: log(runs.filter((r) => r.passed)), allLines: log(runs) };
 }
 
 /**
@@ -46,12 +46,18 @@ export function reading({ passNew, lines, matched }) {
 export function analyze(tasks, { margin, seed, level }) {
   const boot = (rows, stat, l = level) => bootstrap(rows, stat, seed, l);
   const help = (t, m) => t[m].rules.pass - t[m].naked.pass;
-  const out = { level, pass: { tasks: tasks.length, unseenLoss: unseenLoss(tasks.length) }, cost: {} };
+  const out = { level, pass: { tasks: tasks.length, unseenLoss: unseenLoss(tasks.length) }, cost: {}, turns: {} };
+  // Relative change with the rules, on every run. Secondary, so 95%.
+  const ratio = (key, m) => {
+    const rows = tasks.filter((t) => ARMS.every((a) => Number.isFinite(t[m][a][key])));
+    return rows.length ? boot(rows, (r) => mean(r.map((t) => t[m].rules[key])) / mean(r.map((t) => t[m].naked[key])) - 1, 0.95) : null;
+  };
 
   // Co-primary 1: pass rate on every task, nothing filtered.
   for (const m of ERAS) {
     out.pass[m] = { naked: mean(tasks.map((t) => t[m].naked.pass)), rules: mean(tasks.map((t) => t[m].rules.pass)), help: boot(tasks, (r) => mean(r.map((t) => help(t, m)))) };
-    out.cost[m] = boot(tasks, (r) => mean(r.map((t) => t[m].rules.usd)) / mean(r.map((t) => t[m].naked.usd)) - 1, 0.95);
+    out.cost[m] = ratio("usd", m);
+    out.turns[m] = ratio("turns", m);
   }
   out.pass.decay = boot(tasks, (r) => mean(r.map((t) => help(t, "old") - help(t, "new"))));
 

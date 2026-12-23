@@ -6,9 +6,9 @@ import { lastEdited, skillSource } from "../adapters/claude-code/disk.js";
 import { audit } from "../core/audit.js";
 import { redact, render } from "../core/render.js";
 
-const HELP = `harnessrot: find the agent rules that your new model outgrew
+const HELP = `harnessrot: list the agent rules you wrote before your current model
 
-  npx harnessrot audit            rules older than your model, and skills you never use
+  node bin/harnessrot.js audit    rules older than your model, and skills you never use
 
 Options
   --days <n>    how far back to look (default 30)
@@ -17,7 +17,7 @@ Options
   --dir <path>  session logs (default ~/.claude/projects)
 
 It reads your Claude Code logs on this computer. It sends nothing and changes nothing.
-The command that measures if a rule still helps, decay, is not ready yet.`;
+It cannot tell if a rule still helps.`;
 const fail = (msg) => { console.error(msg); process.exit(1); };
 
 let args;

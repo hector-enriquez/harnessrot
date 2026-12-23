@@ -12,7 +12,7 @@ export const sha = (s) => createHash("sha256").update(s).digest("hex");
 export const CLAUDE = path.join(CACHE, "cli/node_modules/.bin/claude");
 export const cacheOf = (task) => path.join(CACHE, task.id.replace(/\W+/g, "_"));
 
-/** `tasks` are the study; `reserve` replaces a task that the fairness review removes. */
+/** `tasks` are the study; `reserve` holds spare tasks, none at the moment. */
 export async function loadTasks({ reserve = false } = {}) {
   const f = JSON.parse(await readFile(path.join(HERE, "tasks.json"), "utf8"));
   return reserve ? [...f.tasks, ...f.reserve] : f.tasks;
@@ -106,7 +106,14 @@ export async function createWorkspace(task, rules) {
     return dir;
   } catch (e) { await dropWorkspace(dir); throw e; }
 }
-export const dropWorkspace = (dir) => rm(path.dirname(dir), { recursive: true, force: true });
+/** Deletes a temporary folder even if a test left it read-only or a killed process is still writing. Never stops the study. */
+export async function remove(dir) {
+  const gone = () => rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }).then(() => true, () => false);
+  if (await gone()) return;
+  await exec("chmod", ["-R", "u+rwX", dir]);
+  if (!(await gone())) console.log(`could not delete ${dir}`);
+}
+export const dropWorkspace = (dir) => remove(path.dirname(dir));
 
 const TEST = /(^|\/)(tests?|__tests__|spec|e2e|__snapshots__|fixtures?|__fixtures__|__mocks__)\/|\.(test|spec|test-d|cy)\.[cm]?[jt]sx?$|\.snap$/i;
 const CODE = /\.[cm]?[jt]sx?$|\.(vue|svelte)$/;
@@ -150,7 +157,8 @@ export async function grade(task, workspace) {
       const at = path.join(repo, cwd);
       const file = [at, repo].map((d) => path.join(d, "node_modules/.bin", bin));
       const cmd = (await exists(file[0])) ? file[0] : file[1];
-      runs.push(await sandboxed([cmd, ...args], { cwd: at, dir: scratch, timeoutMs: 180_000 }));
+      // Generous on purpose: the slowest suite takes 100 seconds alone and more than 180 on a busy machine.
+      runs.push(await sandboxed([cmd, ...args], { cwd: at, dir: scratch, timeoutMs: 600_000 }));
     }
     const sum = (kind, k) => changes.filter((c) => kindOf(c.file) === kind).reduce((s, c) => s + c[k], 0);
     return {

@@ -1,0 +1,224 @@
+{
+  "reviewer": "gpt-6-luna at max effort",
+  "date": "2026-12-22",
+  "how": "Run by hand in another chat account, as reported by the maintainer, with the same file as blind-1. Reasons are in Spanish, as given.",
+  "verdicts": [
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#440",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 98,
+      "reason": "La incidencia permite omitir o intercambiar clases, pero las pruebas exigen omitirlas y reconocer overrides adicionales."
+    },
+    {
+      "id": "huggingface/tokenizers.js#75",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 88,
+      "reason": "Se exige conservar cambios de configuración entre llamadas y distinguir tokens añadidos, comportamientos no especificados."
+    },
+    {
+      "id": "coston/json-to-csv-export#108",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "El escape de encabezados, incluidos datos vacíos y delimitadores alternativos, está explícitamente solicitado."
+    },
+    {
+      "id": "RobertWHurst/Keystrokes#81",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 94,
+      "reason": "Las pruebas exigen emitir eventos keyup sintéticos exclusivamente en macOS, una implementación que la incidencia no prescribe."
+    },
+    {
+      "id": "grafana/grafana-zabbix#2682",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "Se exige ordenar identificadores numéricamente, aunque la incidencia describe un fallo del selector de proxies."
+    },
+    {
+      "id": "prathamdby/pr-agent#860",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Los tiempos, el orden de cierre y las advertencias esperadas figuran expresamente en los criterios."
+    },
+    {
+      "id": "acacode/swagger-typescript-api#1865",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 95,
+      "reason": "Se exige reconocer configuraciones binarias personalizadas y uniones de tipos que la incidencia no menciona."
+    },
+    {
+      "id": "sourcey/moxygen#152",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "Las pruebas requieren maxHeadingLevel y un mensaje concreto de validación sin especificarlos en la incidencia."
+    },
+    {
+      "id": "aermin/web-locks#62",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 99,
+      "reason": "Se exige preservar bloqueos durante un heartbeat, escenario distinto de los dos fallos descritos."
+    },
+    {
+      "id": "schoero/eslint-plugin-better-tailwindcss#447",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 97,
+      "reason": "La prueba exige modificar también no-restricted-classes, mientras la incidencia identifica no-unknown-classes."
+    },
+    {
+      "id": "atilladeniz/Kubeli#605",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 86,
+      "reason": "Evitar suscripciones duplicadas es una solución directamente sugerida por la duplicación tras cada reconexión."
+    },
+    {
+      "id": "nestjs/swagger#4335",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 91,
+      "reason": "La prueba exige importar desde un paquete concreto y usar un alias generado específico que el ejemplo no establece."
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2732",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 98,
+      "reason": "Se exige registrar fallos una sola vez por extensión y con mensajes exactos, requisitos ausentes de la incidencia."
+    },
+    {
+      "id": "Grazulex/shipmark#23",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Los resultados de cada incremento y el reconocimiento de BREAKING-CHANGE están detallados."
+    },
+    {
+      "id": "e18e/eslint-plugin#216",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 96,
+      "reason": "Las pruebas fijan cadenas exactas de salida y paréntesis aunque otras expresiones equivalentes serían correctas."
+    },
+    {
+      "id": "kwent/syno#140",
+      "ours": "kept",
+      "verdict": "NOT_JUDGED",
+      "confidence": null,
+      "reason": "El caso trata sobre autenticación mediante OTP y queda fuera de mi evaluación."
+    },
+    {
+      "id": "gabrielguerrero/ngrx-traits#377",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "La opción, el helper y el tratamiento de valores ausentes, nulos y personalizados están definidos."
+    },
+    {
+      "id": "e18e/eslint-plugin#211",
+      "ours": "dropped",
+      "verdict": "UNFAIR",
+      "confidence": 95,
+      "reason": "Las pruebas fijan espacios y puntos y coma exactos en transformaciones cuyo formato admite alternativas válidas."
+    },
+    {
+      "id": "wakujs/waku#2538",
+      "ours": "kept",
+      "verdict": "UNFAIR",
+      "confidence": 89,
+      "reason": "Se exige preservar reservas tras expiración y expulsión de caché, escenarios adicionales a los descritos."
+    },
+    {
+      "id": "software-mansion/runntime#235",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 94,
+      "reason": "La equivalencia de bits con la conversión existente implica cubrir redondeo, límites y valores especiales."
+    },
+    {
+      "id": "Zoo-Code-Org/Zoo-Code#2755",
+      "ours": "dropped",
+      "verdict": "FAIR",
+      "confidence": 94,
+      "reason": "La cancelación con el proveedor pendiente y la eliminación del listener tras recibir texto se desprenden del comportamiento esperado."
+    },
+    {
+      "id": "margrop/wrong-notebook#340",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 98,
+      "reason": "La incidencia exige conservar todos los guiones bajos en ambos ejemplos sin generar negrita."
+    },
+    {
+      "id": "coston/json-to-csv-export#109",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "La posición del parámetro, su valor predeterminado y la salida con datos vacíos están especificados."
+    },
+    {
+      "id": "prathamdby/pr-agent#867",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Los finales con punto y coma, comentarios y declaraciones están contemplados expresamente."
+    },
+    {
+      "id": "prapaa-ai/agav#1369",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Cancelar la selección actualizada cuando navegación y borrado llegan juntos es el comportamiento solicitado."
+    },
+    {
+      "id": "nuxt/content#3975",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 98,
+      "reason": "La incidencia indica que deben conservarse las cabeceras indefinidas únicamente cuando existe una petición entrante."
+    },
+    {
+      "id": "bombshell-dev/tab#166",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Los ejemplos incluyen ambas formas de opción con = y la continuación de argumentos y subcomandos."
+    },
+    {
+      "id": "bvaughn/react-resizable-panels#852",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "El doble clic debe producir isUserInteraction: true tanto en paneles como en cuadrículas."
+    },
+    {
+      "id": "bytebase/dbhub#596",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 99,
+      "reason": "Los conteos de escritura y las filas de SELECT y RETURNING están explícitamente diferenciados."
+    },
+    {
+      "id": "openapistack/openapi-backend#1067",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 92,
+      "reason": "Las pruebas comprueban la validez del esquema compartido sin exigir una representación interna concreta."
+    },
+    {
+      "id": "graphql/graphql-http#173",
+      "ours": "kept",
+      "verdict": "FAIR",
+      "confidence": 92,
+      "reason": "Los pesos efectivos y la exclusión de tipos con q=0 determinan la negociación, incluida la precedencia de rangos específicos."
+    }
+  ]
+}

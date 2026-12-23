@@ -5,7 +5,7 @@ import { kindOf } from "./lib.mjs";
 import { statusOf } from "./status.mjs";
 
 const opts = { margin: 0.1, seed: 1, level: 0.975 };
-const run = (added, passed = true, usd = 1) => ({ passed, usd, lines: { source: { added } } });
+const run = (added, passed = true, usd = 1, turns = 10) => ({ passed, usd, turns, lines: { source: { added } } });
 /** 20 tasks of very different size; each cell writes size * factor lines, with some spread between tasks. */
 const study = (f, n = 20) => Array.from({ length: n }, (_, i) => {
   const size = 15 + i * 5, wobble = 1 + ((i % 3) - 1) * 0.03;
@@ -62,6 +62,17 @@ test("a cut run is not a test failure", () => {
   assert.equal(statusOf(agent("success"), true), "pass");
   assert.equal(statusOf({ timedOut: false, result: null }, true), "infra_error");
   assert.equal(statusOf({ timedOut: false, result: { subtype: "success", is_error: true } }, true), "infra_error");
+});
+test("cost and turns are reported next to the lines", () => {
+  const c = (added, usd, turns) => cell([run(added, true, usd, turns)]);
+  const r = analyze(Array.from({ length: 20 }, () => { const m = { naked: c(90, 1, 10), rules: c(50, 1.2, 15) }; return { old: m, new: m }; }), opts);
+  assert.equal(r.reading, "STILL_WORKS");
+  assert.ok(Math.abs(r.cost.new.estimate - 0.2) < 1e-9 && Math.abs(r.turns.new.estimate - 0.5) < 1e-9);
+});
+test("a killed run has no turns and does not count as zero", () => {
+  assert.equal(cell([run(5, true, 1, 12), run(5, false, 1, null)]).turns, 12);
+  const t = { naked: cell([run(5, false, 1, null)]), rules: cell([run(5)]) };
+  assert.equal(analyze([{ old: t, new: t }], opts).turns.new, null);
 });
 test("design choice by cost", () => {
   const d = [{ runs: 360 }, { runs: 240 }, { runs: 160 }];

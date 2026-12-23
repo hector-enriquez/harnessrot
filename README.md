@@ -5,28 +5,44 @@
   </picture>
 </p>
 
-<p align="center"><b>Your new model outgrew your agent rules. Find out which ones to cut.</b></p>
+<p align="center"><b>Do your agent rules still help after a model change? One study, with all its data.</b></p>
 
 <p align="center">
-  <a href="study/README.md">Launch study</a> ·
-  <a href="DESIGN.md">Design</a> ·
-  <a href="CONTRIBUTING.md">Contribute</a>
+  <a href="study/README.md">The study</a> ·
+  <a href="study/data/runs.jsonl">Raw data</a> ·
+  <a href="CONTRIBUTING.md">Check it or repeat it</a>
 </p>
 
-> **Status: early.** `audit` works for Claude Code, from a copy of this repository. `decay`, the command that measures if a rule still helps, does not exist yet, and the launch study has no results yet.
+## Ponytail on Opus 5.6: 43% fewer lines, 17% cheaper, 42 of 48 solved instead of 46
 
-Every rule, hook or skill you give a coding agent is a bet on something the model could not do alone. New models make some of those bets expire. harnessrot will measure which parts of your `AGENTS.md`, `CLAUDE.md` and skills still help, and which ones only cost tokens on the model you use today.
+[Ponytail](https://github.com/DietrichGebert/ponytail) is a popular rule file that asks coding agents for less code. We ran 16 real issues from TypeScript repositories with and without it, on Claude Opus 5.6 and Opus 5.5, 3 times each: 192 runs, graded with the tests of the pull request that fixed each issue.
 
-The idea is not tied to one vendor. Any coding agent that reads rules has this problem each time its model changes.
+| Change with ponytail | Opus 5.6 | Opus 5.5 |
+|---|---|---|
+| **Solved runs**, without and with | 46 and 42 of 48 | 43 and 41 of 48 |
+| **Source lines added** | -43% | -49% |
+| **Cost of a run** | -17% | -26% |
+| **Cost of a solved run**, added after the result | -10%, may be zero | -22% |
+| **Test lines added** | -48% | -58% |
 
-## The idea
+- **It still does what it asks for.** The cut in lines is clear on both models. We detected no loss of effect on the new one, but a large one could still be there.
+- **It also writes much less test code.** The 43% does not include tests. If you count them too, 69% of all the lines saved on Opus 5.6 are test lines.
+- **We cannot say it is safe.** Fewer runs were solved on both models. The gap may be chance, and it may be real.
+- **We cannot say the code is better.** We counted lines and ran tests. We did not judge quality, and we did not save the code.
 
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/decay-dark.svg">
-  <img src="assets/decay-light.svg" alt="Illustration, not results. On the old model, tasks solved rise a lot with the rules. On the new model they barely rise. Decay is the help on the old model minus the help on the new model." width="800">
-</picture>
+**[Read the result with its intervals and limits](study/README.md#result).** The protocol and the way to read the numbers were written before the runs. Three tasks were removed during them, and [the history](study/README.md#history) says why.
 
-A rule that never helped has not decayed. A rule that helped the old model and does nothing for the new one has.
+## Check it
+
+This prints the report again from the raw data. It is free, needs Node 24 and has nothing to install.
+
+```bash
+git clone https://github.com/hector-enriquez/harnessrot
+cd harnessrot
+node study/run.mjs report --out study/data
+```
+
+**What we need most is someone who knows one of these projects.** No person has reviewed the 16 tasks. There are [four open questions](study/README.md#help-us-find-what-is-wrong), and one of them covers half of all the failed runs.
 
 ## How it works
 
@@ -35,71 +51,22 @@ A rule that never helped has not decayed. A rule that helped the old model and d
   <img src="assets/how-it-works-light.svg" alt="The same tasks run on the old and the new model, with and without rules. The comparison shows whether the rules still help, stopped helping or get in the way." width="800">
 </picture>
 
-The first version will measure each rule file as a whole. Testing it section by section comes later.
+## Status: a finished study, not a product
 
-## First study: do popular rule files age?
+No new features are planned. If you want a tool to test your own rules, these projects already work on it. We have not tested them.
 
-| | |
+| Project | What it says it does |
 |---|---|
-| **Question** | Do two widely used rule files help Claude Opus 5.6 less than they helped Claude Opus 5.5? |
-| **Rule files** | [andrej-karpathy-skills](https://github.com/multica-ai/andrej-karpathy-skills) and [ponytail](https://github.com/DietrichGebert/ponytail) |
-| **Tasks** | 20 real issues from TypeScript repositories, graded with the tests of the pull request that fixed each one |
-| **Results** | None yet. The [protocol](study/README.md) and the way to read the results were written first |
+| [Driftproof](https://github.com/driftproofhq/driftproof) | Tests skills with and without them, and repeats the same tests on each new model. It also [tested ponytail](https://driftproofhq.com/reports/016/), on Haiku 5.5 and Sonnet 5.5 |
+| [homefield](https://github.com/sandeepsirodia/homefield) | Turns your own git history into a private benchmark |
+| [rulecov](https://github.com/Yiwit/rulecov) and [deadrules](https://github.com/lazizpapi/deadrules) | Remove one rule or section at a time and look for changes |
+| `/doctor prompt-audit`, in Claude Code | Reads your rules and skills, and looks for instructions written for older models. It does not run tests |
 
-## Agents
-
-| Agent | Status |
-|---|---|
-| Claude Code | `audit` works |
-| Codex | Next |
-| Antigravity, Grok, Cursor, OpenCode, Gemini CLI and others | Not started. [Tell us how yours works](adapters/README.md) |
-
-The first study compares two Claude models because that is the first adapter. Later reports can cover any model jump.
-
-## Try it
-
-`audit` lists the rules you wrote before your current model, and the skills you never use. It is free, needs Node 20 or later, and has nothing to install. It is not on npm yet.
+This repository also has `audit`, a small command for Claude Code. It reads your local logs and lists the rules you last edited before your current model, with an estimate of what they cost. It sends nothing, changes nothing and cannot tell if a rule helps.
 
 ```bash
-git clone https://github.com/hector-enriquez/harnessrot
-node harnessrot/bin/harnessrot.js audit
+node bin/harnessrot.js audit
 ```
-
-An example with made-up data:
-
-```text
-Your model: claude-opus-5-6 since 2026-12-21, before that claude-opus-5-5
-
-Rules written before claude-opus-5-6: 2
-  Written for another model, most expensive first. They may still help: test before you delete.
-
-  file                                                        tokens     cost  last edit
-  ~/code/shop/CLAUDE.md                                        2,407    $1.83  2026-11-09
-  ~/code/api/AGENTS.md                                         1,199    $1.04  2026-11-29
-
-Skills never used in 30 days: 31 of 40
-  Their names and descriptions take 1,310 tokens in each session: $9.20
-```
-
-- **Private.** It reads your logs on your computer, sends nothing and changes nothing. Use `--redact` before you share a result.
-- **An estimate.** Costs use API list prices and your real cache use. A subscription does not bill them.
-- **Not a verdict.** It finds what to test. It cannot tell if a rule helps.
-
-Planned, and not working yet: `harnessrot decay --margin 10 --max-budget 5`, which needs an API key.
-
-## What it is not
-
-- **Not an instruction-file linter.** It measures whether rules help, not how they are written.
-- **Not a check for outdated references.** Rules that describe code that has since moved are a different problem.
-
-## Contributing
-
-AI developers, startups, labs, agent maintainers, rule authors and researchers can all help, with or without code. **[Find your way in](CONTRIBUTING.md#find-your-way-in).**
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/contribute-dark.svg">
-  <img src="assets/contribute-light.svg" alt="You open an issue and send a pull request from your fork. Free automatic checks run. Then the maintainer reviews and merges, or asks for changes." width="800">
-</picture>
 
 ## How this is built
 

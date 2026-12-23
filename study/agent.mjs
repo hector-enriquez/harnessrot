@@ -1,7 +1,7 @@
-import { mkdir, mkdtemp, realpath, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { CLAUDE, exec, nodePath, pnpmEnv, tempDir } from "./lib.mjs";
+import { CLAUDE, exec, nodePath, pnpmEnv, remove, tempDir } from "./lib.mjs";
 
 /** Runs Claude Code on a workspace with none of the user's own configuration. */
 export async function runAgent({ workspace, prompt, model, config, apiKey, baseUrl }) {
@@ -42,6 +42,6 @@ export async function runAgent({ workspace, prompt, model, config, apiKey, baseU
     if (Array.isArray(result)) result = result.find((m) => m.type === "result") ?? null;
     return { ...run, result, durationMs: Date.now() - started };
   } finally {
-    await Promise.all([home, tmp].map((d) => rm(d, { recursive: true, force: true })));
+    await Promise.all([home, tmp].map(remove));
   }
 }

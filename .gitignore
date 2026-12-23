@@ -4,3 +4,4 @@ node_modules/
 *.tgz
 study/results/
 study/.cache/
+study/data/report.json

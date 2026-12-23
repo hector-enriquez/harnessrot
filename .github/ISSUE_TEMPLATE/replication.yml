@@ -1,0 +1,33 @@
+name: Repeat the study
+description: You repeated the study, or you plan to, with the same setup or a different one.
+labels: [study]
+body:
+  - type: input
+    id: change
+    attributes:
+      label: What is different from our study?
+      placeholder: "Nothing, or: another model, effort, rule file, agent or set of tasks"
+    validations: { required: true }
+  - type: dropdown
+    id: stage
+    attributes:
+      label: Where are you?
+      options: [Thinking about it, Running it, I have results]
+    validations: { required: true }
+  - type: textarea
+    id: result
+    attributes:
+      label: What did you find, or what do you need from us?
+      description: If you have numbers, give solved runs, lines and cost together.
+  - type: input
+    id: affiliation
+    attributes:
+      label: Do you work for a company whose model, agent or rules are measured?
+      description: You are welcome either way.
+  - type: checkboxes
+    id: public
+    attributes:
+      label: Before you send
+      options:
+        - label: Everything here is public. No private rules, code or client data
+          required: true
